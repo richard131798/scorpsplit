@@ -1,0 +1,380 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SITE } from '../../config/site';
+import {
+  ROLE_BENCHMARKS,
+  SCORP_PARTNERS,
+  IRS_2026,
+  DATA_AUDIT_DATE,
+  calculateScorpSplit,
+  fmtUsd,
+} from '../../data/scorp-tax';
+
+const roleModels = ROLE_BENCHMARKS.map((role) => {
+  const recommendedW2 = Math.round((role.defaultProfit * role.recommendedSalaryPct) / 100);
+  const res = calculateScorpSplit({
+    netProfit: role.defaultProfit,
+    w2Salary: recommendedW2,
+    stateCode: 'TX',
+  });
+  return { role, recommendedW2, res };
+});
+
+const nonSstbCount = ROLE_BENCHMARKS.filter((r) => !r.isSstb).length;
+const sstbCount = ROLE_BENCHMARKS.filter((r) => r.isSstb).length;
+const partners = SCORP_PARTNERS.filter((p) => p.slug === 'gusto' || p.slug === 'collective');
+
+const faqs = [
+  {
+    q: 'Is the 60/40 or 50/50 S-Corp salary split an official IRS safe harbor?',
+    a: 'No. The IRS does not recognize any fixed percentage safe harbor. Examiners apply a replacement-cost test under Fact Sheet FS-2008-25: what you would pay an unrelated employee in your metro area to perform your duties. Ratios around 35%–50% only hold up when anchored to BLS occupational wages and documented admin/sales/capital allocation.',
+  },
+  {
+    q: 'Why does SSTB status matter for S-Corp reasonable salary in 2026?',
+    a: 'For non-SSTB roles (software engineering, marketing agencies, ecommerce, real estate, sales reps, design), W-2 wages unlock the Section 199A 20% QBI deduction above $197,300 (Single) / $394,600 (MFJ). For SSTBs (consulting, medicine, law, accounting, therapy), QBI phases out above those caps regardless of W-2 wages.',
+  },
+  {
+    q: 'What changes when a profession’s reasonable salary approaches $184,500?',
+    a: 'In 2026, the 12.4% Social Security tax caps at $184,500 of W-2 or self-employment earnings. High-earning roles like locum physicians whose defensible W-2 salary sits near $170k–$185k save primarily 3.8% (2.9% Medicare + 0.9% Additional Medicare) on distributions rather than the full 15.3%.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: SITE.name, item: `${SITE.url}/` },
+      { '@type': 'ListItem', position: 2, name: 'Reasonable Salary Benchmarks', item: `${SITE.url}/salary/` },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+
+const nextSteps = [
+  {
+    href: '/#calculator',
+    label: 'Interactive Simulator',
+    title: 'Customize Your Profit & W-2 Split',
+    desc: 'Combine your exact net profit, state surtax, and QBI rules in real time.',
+  },
+  {
+    href: '/states/',
+    label: '51-State Matrix',
+    title: 'Check Your State S-Corp Surtax',
+    desc: 'See whether CA 1.5%, IL 1.5%, TN 6.5%, D.C. 8.25%, or NYC 8.85% changes your ROI.',
+  },
+  {
+    href: '/tax-guides/irs-reasonable-salary-rules-2026/',
+    label: 'Audit Defense',
+    title: 'IRS Reasonable Salary Rules (2026)',
+    desc: 'Build a 3-part compensation defense file anchored to BLS wage data.',
+  },
+];
+---
+
+<BaseLayout
+  title="2026 S-Corp Reasonable Salary Benchmarks | ScorpSplit"
+  description="Compare 2026 IRS reasonable W-2 salaries, BLS medians, SSTB QBI rules, and worked S-Corp FICA savings across 12 solo 1099 professions."
+  canonical={`${SITE.url}/salary/`}
+  pageType="salary-index"
+  nextSteps={nextSteps}
+  jsonLd={jsonLd}
+>
+  <div class="min-h-screen" style="background: var(--bg-snow, #FAF9F6); color: var(--ink-1, #18181B);">
+    <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 space-y-8">
+      <!-- Breadcrumb & Hero -->
+      <section data-track-sec="salary_hero" class="space-y-5">
+        <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-xs font-medium" style="color: var(--ink-2, #57534E);">
+          <a href="/" class="hover:underline">Home</a>
+          <span aria-hidden="true">/</span>
+          <span style="color: var(--ink-1, #18181B);" class="font-semibold">Reasonable Salary Benchmarks</span>
+        </nav>
+
+        <div class="rounded-2xl p-6 sm:p-8 border space-y-5" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold" style="background: rgba(37,99,235,0.1); color: var(--cobalt, #2563EB);">
+              Audited {DATA_AUDIT_DATE} · BLS + IRS FS-2008-25
+            </span>
+            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold font-mono tabular-nums" style="background: var(--bg-well, #F2F0EB); color: var(--ink-2, #57534E);">
+              QBI Cap: {fmtUsd(IRS_2026.qbiThresholdSingle)} Single / {fmtUsd(IRS_2026.qbiThresholdMfj)} MFJ
+            </span>
+          </div>
+
+          <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight" style="color: var(--ink-1, #18181B);">
+            2026 IRS Reasonable Salary Benchmarks Across 12 Solo Professions
+          </h1>
+
+          <p class="max-w-3xl text-sm sm:text-base leading-relaxed" style="color: var(--ink-2, #57534E);">
+            Paying yourself a flat $30,000 W-2 on $180,000 profit is the fastest trigger for an IRS Form 1120-S reclassification audit.
+            Below are 12 solo 1099 professions anchored to official Bureau of Labor Statistics (BLS) medians, minimum defensible W-2 floors, Section 199A SSTB rules, and 2026 net S-Corp savings modeled at each role’s typical profit (zero-surtax TX baseline, <strong class="font-mono tabular-nums" style="color: var(--ink-1, #18181B);">{fmtUsd(IRS_2026.defaultComplianceOverhead)}</strong> solo overhead).
+          </p>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div class="inline-flex flex-wrap items-center gap-1.5 rounded-xl p-1" style="background: var(--bg-well, #F2F0EB);" role="group" aria-label="Filter by SSTB status">
+              <button type="button" data-sstb-btn="all" class="sstb-btn spring-press rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer" style="background: var(--surface, #FFFFFF); color: var(--ink-1, #18181B); box-shadow: 0 1px 2px rgba(0,0,0,0.06);">
+                All 12 Professions
+              </button>
+              <button type="button" data-sstb-btn="non-sstb" class="sstb-btn spring-press rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer" style="color: var(--ink-2, #57534E);">
+                Non-SSTB ({nonSstbCount})
+              </button>
+              <button type="button" data-sstb-btn="sstb" class="sstb-btn spring-press rounded-lg px-3 py-1.5 text-xs font-semibold cursor-pointer" style="color: var(--ink-2, #57534E);">
+                SSTB ({sstbCount})
+              </button>
+            </div>
+            <span id="salary-filter-count" class="text-xs font-medium" style="color: var(--ink-2, #57534E);">
+              Showing all 12 professions
+            </span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 12 Profession Card Grid -->
+      <section data-track-sec="salary_cards" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {roleModels.map(({ role, recommendedW2, res }) => {
+          const sstbType = role.isSstb ? 'sstb' : 'non-sstb';
+          return (
+            <a
+              href={`/salary/${role.slug}/`}
+              data-role-item
+              data-sstb={sstbType}
+              class="group rounded-2xl p-5 border flex flex-col justify-between gap-4 transition hover:-translate-y-0.5"
+              style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+            >
+              <div class="space-y-3">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[11px] font-semibold px-2 py-0.5 rounded-md" style="background: var(--bg-well, #F2F0EB); color: var(--ink-2, #57534E);">
+                    {role.category}
+                  </span>
+                  <span
+                    class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                    style={
+                      role.isSstb
+                        ? 'background: rgba(217,119,6,0.12); color: var(--amber, #D97706);'
+                        : 'background: rgba(21,128,61,0.1); color: var(--sage, #15803D);'
+                    }
+                  >
+                    {role.isSstb ? 'SSTB' : 'Non-SSTB'}
+                  </span>
+                </div>
+
+                <div>
+                  <h2 class="text-base font-bold leading-snug group-hover:underline" style="color: var(--ink-1, #18181B);">
+                    {role.shortTitle}
+                  </h2>
+                  <p class="mt-1 text-xs leading-relaxed line-clamp-2" style="color: var(--ink-2, #57534E);">
+                    {role.title}
+                  </p>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5 rounded-xl p-3" style="background: var(--bg-well, #F2F0EB);">
+                  <div>
+                    <div class="text-[10px] uppercase tracking-wider font-semibold" style="color: var(--ink-2, #57534E);">Target W-2 Ratio</div>
+                    <div class="mt-0.5 font-mono text-sm font-extrabold tabular-nums" style="color: var(--ink-1, #18181B);">
+                      {role.recommendedSalaryPct}% ({fmtUsd(recommendedW2)})
+                    </div>
+                  </div>
+                  <div>
+                    <div class="text-[10px] uppercase tracking-wider font-semibold" style="color: var(--ink-2, #57534E);">BLS Median</div>
+                    <div class="mt-0.5 font-mono text-sm font-bold tabular-nums" style="color: var(--ink-1, #18181B);">
+                      {fmtUsd(role.blsMedianWage)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pt-3 border-t flex items-center justify-between gap-2" style="border-color: var(--divider, #E7E5E0);">
+                <div>
+                  <div class="text-[11px]" style="color: var(--ink-2, #57534E);">Net at {fmtUsd(role.defaultProfit)}</div>
+                  <div class="font-mono text-base font-extrabold tabular-nums" style="color: var(--sage, #15803D);">
+                    +{fmtUsd(res.netAnnualSavings)}/yr
+                  </div>
+                </div>
+                <span class="text-xs font-bold" style="color: var(--cobalt, #2563EB);">
+                  Audit Math →
+                </span>
+              </div>
+            </a>
+          );
+        })}
+      </section>
+
+      <!-- Side-by-Side Benchmark Table -->
+      <section data-track-sec="salary_table" class="rounded-2xl border overflow-hidden" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+        <div class="p-5 sm:p-6 border-b" style="border-color: var(--divider, #E7E5E0);">
+          <h2 class="text-lg sm:text-xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+            Side-by-Side 2026 Reasonable Salary Comparison Table
+          </h2>
+          <p class="mt-1 text-xs sm:text-sm" style="color: var(--ink-2, #57534E);">
+            Net savings modeled in a zero-surtax state (TX) with Single filing, 20% QBI interaction, and {fmtUsd(IRS_2026.defaultComplianceOverhead)} compliance overhead.
+          </p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="border-b text-[11px] uppercase tracking-wider font-semibold" style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0); color: var(--ink-2, #57534E);">
+                <th class="py-3 pl-4 pr-3 sm:pl-6">Profession</th>
+                <th class="py-3 px-3 text-right">BLS Median</th>
+                <th class="py-3 px-3 text-right">Rec. W-2 %</th>
+                <th class="py-3 px-3 text-right">Min Defensible</th>
+                <th class="py-3 px-3">SSTB Status</th>
+                <th class="py-3 px-3 text-right">Default Profit</th>
+                <th class="py-3 px-3 text-right">Net Savings</th>
+                <th class="py-3 pl-3 pr-4 sm:pr-6 text-right">Breakdown</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+              {roleModels.map(({ role, res }) => (
+                <tr data-role-item data-sstb={role.isSstb ? 'sstb' : 'non-sstb'} style="border-color: var(--divider, #E7E5E0);">
+                  <td class="py-3.5 pl-4 pr-3 sm:pl-6 font-semibold whitespace-nowrap">
+                    <a href={`/salary/${role.slug}/`} class="hover:underline" style="color: var(--ink-1, #18181B);">
+                      {role.shortTitle}
+                    </a>
+                  </td>
+                  <td class="py-3.5 px-3 text-right font-mono tabular-nums whitespace-nowrap" style="color: var(--ink-2, #57534E);">
+                    {fmtUsd(role.blsMedianWage)}
+                  </td>
+                  <td class="py-3.5 px-3 text-right font-mono font-bold tabular-nums whitespace-nowrap" style="color: var(--ink-1, #18181B);">
+                    {role.recommendedSalaryPct}%
+                  </td>
+                  <td class="py-3.5 px-3 text-right font-mono tabular-nums whitespace-nowrap" style="color: var(--ink-2, #57534E);">
+                    {fmtUsd(role.minDefensibleSalary)}
+                  </td>
+                  <td class="py-3.5 px-3 whitespace-nowrap">
+                    <span
+                      class="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold"
+                      style={
+                        role.isSstb
+                          ? 'background: rgba(217,119,6,0.12); color: var(--amber, #D97706);'
+                          : 'background: rgba(21,128,61,0.1); color: var(--sage, #15803D);'
+                      }
+                    >
+                      {role.isSstb ? 'SSTB' : 'Non-SSTB'}
+                    </span>
+                  </td>
+                  <td class="py-3.5 px-3 text-right font-mono tabular-nums whitespace-nowrap" style="color: var(--ink-1, #18181B);">
+                    {fmtUsd(role.defaultProfit)}
+                  </td>
+                  <td class="py-3.5 px-3 text-right font-mono font-extrabold tabular-nums whitespace-nowrap" style="color: var(--sage, #15803D);">
+                    +{fmtUsd(res.netAnnualSavings)}/yr
+                  </td>
+                  <td class="py-3.5 pl-3 pr-4 sm:pr-6 text-right whitespace-nowrap">
+                    <a
+                      href={`/salary/${role.slug}/`}
+                      class="inline-flex items-center rounded-lg px-2.5 py-1 text-xs font-semibold"
+                      style="background: rgba(37,99,235,0.08); color: var(--cobalt, #2563EB);"
+                    >
+                      Model →
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Partner Recommendation -->
+      <section data-track-sec="salary_partners" class="space-y-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-lg font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+            Automate Officer W-2 Payroll &amp; Form 941 Filings
+          </h2>
+          <span class="text-[11px]" style="color: var(--ink-2, #57534E);">
+            Disclosure: ScorpSplit may earn a referral fee from partner links at zero extra cost to you.
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {partners.map((partner) => (
+            <div class="rounded-2xl p-5 border flex flex-col justify-between gap-4" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full" style="background: rgba(37,99,235,0.08); color: var(--cobalt, #2563EB);">
+                    {partner.badge}
+                  </span>
+                  <span class="font-mono text-xs font-semibold tabular-nums" style="color: var(--ink-2, #57534E);">
+                    {partner.priceHint}
+                  </span>
+                </div>
+                <h3 class="mt-2.5 text-base font-bold" style="color: var(--ink-1, #18181B);">
+                  {partner.name} — {partner.bestFor}
+                </h3>
+                <p class="mt-1.5 text-xs leading-relaxed" style="color: var(--ink-2, #57534E);">
+                  {partner.desc}
+                </p>
+              </div>
+              <div>
+                <a
+                  href={`/api/go?p=${partner.slug}&pos=salary_index`}
+                  target="_blank"
+                  rel="sponsored nofollow noopener noreferrer"
+                  class="spring-press inline-flex items-center justify-center rounded-xl px-4 py-2 text-xs font-bold transition"
+                  style="background: var(--cobalt, #2563EB); color: #FFFFFF;"
+                >
+                  {partner.ctaLabel}
+                </a>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <!-- FAQs -->
+      <section data-track-sec="salary_faq" class="rounded-2xl p-6 sm:p-8 border space-y-5" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+        <h2 class="text-lg sm:text-xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+          IRS Reasonable Compensation FAQ
+        </h2>
+        <div class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+          {faqs.map((f) => (
+            <div class="py-4 first:pt-0 last:pb-0">
+              <h3 class="text-sm sm:text-base font-bold" style="color: var(--ink-1, #18181B);">{f.q}</h3>
+              <p class="mt-1.5 text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2, #57534E);">{f.a}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-sstb-btn]'));
+    const items = Array.from(document.querySelectorAll<HTMLElement>('[data-role-item]'));
+    const countEl = document.getElementById('salary-filter-count');
+
+    buttons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const mode = btn.dataset.sstbBtn || 'all';
+        buttons.forEach((b) => {
+          const active = b === btn;
+          b.style.background = active ? 'var(--surface, #FFFFFF)' : 'transparent';
+          b.style.color = active ? 'var(--ink-1, #18181B)' : 'var(--ink-2, #57534E)';
+          b.style.boxShadow = active ? '0 1px 2px rgba(0,0,0,0.06)' : 'none';
+        });
+
+        let visibleCards = 0;
+        items.forEach((el) => {
+          const match = mode === 'all' || el.dataset.sstb === mode;
+          el.style.display = match ? '' : 'none';
+          if (match && el.tagName === 'A') visibleCards += 1;
+        });
+
+        if (countEl) {
+          countEl.textContent =
+            mode === 'all'
+              ? 'Showing all 12 professions'
+              : `Showing ${visibleCards} ${mode === 'sstb' ? 'SSTB' : 'Non-SSTB'} professions`;
+        }
+      });
+    });
+  </script>
+</BaseLayout>

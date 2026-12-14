@@ -1,0 +1,71 @@
+# ScorpSplit
+
+> 2026 LLC vs S-Corp Tax Savings, IRS Reasonable W-2 Salary & 51-State Surtax Calculator (English + Español)
+
+ScorpSplit (https://scorpsplit.com/) is a free, browser-local 2026 US tax modeling engine for solo LLC owners, freelancers, and 1099 contractors. Every page, Spanish route, and MCP tool pulls from a single audited 2026 IRS & 51-state truth table (2026-Q2).
+
+## 2026 IRS Federal Parameters (Single Source of Truth)
+- **Self-Employment Tax Base**: 92.35% of net Schedule C profit.
+- **2026 Social Security (OASDI) Wage Base**: **$184,500** at 12.4% (6.2% employer + 6.2% employee). Above $184,500, S-Corp distributions only avoid Medicare taxes (2.9%–3.8%), not Social Security.
+- **Medicare Tax**: 2.9% uncapped + 0.9% Additional Medicare above $200,000 (Single) or $250,000 (Married Filing Jointly).
+- **Federal Unemployment (FUTA)**: 0.6% effective rate on first $7,000 W-2 wages ($42/yr max).
+- **Section 199A QBI Deduction**: 20% deduction with $197,300 (Single) / $394,600 (MFJ) thresholds. Below threshold, paying W-2 wages slightly trims QBI base; above threshold for non-SSTB businesses, W-2 wages unlock QBI.
+- **Default Solo Compliance Overhead**: $1,800/yr (~$600 solo payroll software + ~$1,200 Form 1120-S CPA prep).
+- **Form 2553 Deadline**: March 16, 2026 for calendar-year existing LLCs (or within 75 days of LLC formation; retroactive relief via IRS Rev. Proc. 2013-30).
+- **2026 Quarterly Form 1040-ES Due Dates**: Q1 April 15, 2026 · Q2 June 15, 2026 · Q3 September 15, 2026 · Q4 January 15, 2027.
+- **Legal Eligibility**: Only US citizens or US resident aliens (Green Card / substantial presence) may be S-Corp shareholders; nonresident aliens cannot legally elect S-Corp status.
+
+## 51-State S-Corp Surtax & Break-Even Summary (2026)
+- **Friendly ($0 entity tax / ~$75,000–$80,000 break-even)**: Texas ($0 under $2.47M receipts), Florida ($0), Washington ($0), Colorado ($0), Wyoming ($0), Nevada ($0), Virginia ($0), Georgia ($0), Ohio ($0 + $250k BID), Pennsylvania ($0), Arizona ($50 min), North Carolina ($200 min), and 28 additional low/zero-surtax states.
+- **Moderate Surtax (~$82,000–$95,000 break-even)**: California (1.5% net income or $800 min on Form 100S; ~$95k break-even), Illinois (1.5% PPRT on Form IL-1120-ST; ~$90k), New Jersey ($500–$750 min CBT on Form CBT-100S; ~$88k), Massachusetts ($456 min excise on Form 355S; ~$85k), Rhode Island ($400 min; ~$84k), Delaware ($400/yr LLC tax under HB 400; ~$82k), Vermont ($250 min; ~$82k).
+- **High-Surtax State/City Traps**:
+  - **New York & NYC**: Separate NY Form CT-6 election required; NYC does NOT recognize S-Corps and levies **8.85% NYC General Corporation Tax (GCT)** on S-Corp net income inside the five boroughs.
+  - **District of Columbia**: **8.25% Corporate Franchise Tax** ($250 min, Form D-20; ~$185k break-even).
+  - **Tennessee**: **6.5% Excise Tax** above $50,000 standard deduction ($100 min, Form FAE 170; ~$145k break-even).
+  - **New Hampshire**: **7.5% Business Profits Tax (BPT)** above ~$109k gross receipts (~$130k break-even).
+
+## 12 Role Reasonable W-2 Salary Benchmarks (`/salary/[slug]/`)
+- [Software Engineer](https://scorpsplit.com/salary/software-engineer/): Non-SSTB, BLS median $132,270, recommended 45% W-2 (min $72k)
+- [Management Consultant](https://scorpsplit.com/salary/management-consultant/): SSTB, BLS median $99,410, recommended 45% W-2 (min $68k)
+- [Marketing Agency](https://scorpsplit.com/salary/marketing-agency/): Non-SSTB, BLS median $76,950, recommended 42% W-2 (min $56k)
+- [Real Estate Agent](https://scorpsplit.com/salary/real-estate-agent/): Non-SSTB, BLS median $56,620, recommended 40% W-2 (min $56k)
+- [Product / UX Designer](https://scorpsplit.com/salary/design-studio/): Non-SSTB, BLS median $83,240, recommended 43% W-2 (min $56k)
+- [Private Practice Therapist](https://scorpsplit.com/salary/therapist-clinician/): SSTB, BLS median $63,650, recommended 45% W-2 (min $56k)
+- [Content Creator / YouTuber](https://scorpsplit.com/salary/content-creator/): Non-SSTB, BLS median $70,200, recommended 38% W-2 (min $58k)
+- [Ecommerce Seller](https://scorpsplit.com/salary/ecommerce-seller/): Non-SSTB, BLS median $67,800, recommended 35% W-2 (min $58k)
+- [CPA / Bookkeeper](https://scorpsplit.com/salary/cpa-bookkeeper/): SSTB, BLS median $81,680, recommended 46% W-2 (min $68k)
+- [Locum Tenens Physician](https://scorpsplit.com/salary/physician-locum/): SSTB, BLS median $239,200, recommended 50% W-2 (min $150k; hits $184,500 SS cap)
+- [Solo Attorney](https://scorpsplit.com/salary/attorney-solo/): SSTB, BLS median $145,760, recommended 48% W-2 (min $85k)
+- [1099 Sales Rep](https://scorpsplit.com/salary/sales-rep-1099/): Non-SSTB, BLS median $74,520, recommended 40% W-2 (min $64k)
+
+## 2026 Head-to-Head Comparisons
+- Hub (all 6 matchups): https://scorpsplit.com/compare/
+- Single-Member LLC vs S-Corp (2026): https://scorpsplit.com/compare/llc-vs-scorp-2026/
+- Gusto DIY vs Collective (2026 Cost Audit): https://scorpsplit.com/compare/gusto-vs-collective-scorp/
+- Sole Proprietor vs S-Corp (2026): https://scorpsplit.com/compare/sole-proprietor-vs-scorp/
+- S-Corp vs C-Corp for Solo Founders (2026): https://scorpsplit.com/compare/scorp-vs-ccorp-solo-founder/
+- Texas vs California S-Corp (2026): https://scorpsplit.com/compare/texas-vs-california-scorp/
+- NYC LLC vs S-Corp (8.85% GCT Trap): https://scorpsplit.com/compare/nyc-llc-vs-scorp-885-trap/
+
+## Key Pages (English & Bilingual Español Cluster)
+- [2026 S-Corp Calculator (EN)](https://scorpsplit.com/): Interactive LLC vs S-Corp tax split, QBI toggle, 51-state + NYC surtax, and Q1–Q4 IRS schedule
+- [51-State S-Corp Directory (EN)](https://scorpsplit.com/states/): Filterable 51-jurisdiction entity surtaxes and break-even matrix (`/states/[slug]/`)
+- [Reasonable Salary Benchmarks (EN)](https://scorpsplit.com/salary/): 12 BLS-anchored profession salary pages
+- [2026 S-Corp Tax Guides (EN)](https://scorpsplit.com/tax-guides/): Break-even math, IRS audit defense, QBI interaction, Form 2553 late relief, and CA/NYC/DC surtax traps
+- [Calculadora S-Corp 2026 en Español (ES)](https://scorpsplit.com/es/): Full interactive Spanish calculator for US Hispanic 1099 & solo LLC owners
+- [Directorio 51 Estados en Español (ES)](https://scorpsplit.com/es/estados/): 51 localized state pages (`/es/estados/[slug]/`) with bidirectional hreflang to `/states/[slug]/`
+- [About & Methodology](https://scorpsplit.com/about/): Editorial standards and IRS data sources
+- [Privacy](https://scorpsplit.com/privacy/) · [Terms](https://scorpsplit.com/terms/) · [Disclosure & Refund](https://scorpsplit.com/refund/)
+
+## Agentic & Read-Only MCP Discovery
+- **AI Catalog (ARD 1.0)**: https://scorpsplit.com/.well-known/ai-catalog.json
+- **MCP Server Card (SEP-2127)**: https://scorpsplit.com/mcp/server-card
+- **Read-Only MCP Endpoint (Streamable HTTP JSON-RPC 2.0)**: https://scorpsplit.com/mcp
+- **Available Read-Only Tools** (zero auth required, rate-limited 30 req/min/IP, zero state writes):
+  - `calculate_scorp_savings`: Compute exact 2026 FICA savings, state/NYC surtax, QBI drag, audit risk, and net annual savings.
+  - `get_state_scorp_rules`: Look up 2026 S-Corp entity tax rate, minimum tax, filing form, and break-even profit for any of 51 US jurisdictions.
+  - `get_role_salary_benchmark`: Look up BLS median wage, recommended W-2 salary %, and SSTB status for 12 solo professions.
+  - `get_site_overview`: Return site metadata, primary tool links, and published guides.
+
+## Contact
+- Email: desk@scorpsplit.com

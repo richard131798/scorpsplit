@@ -1,0 +1,869 @@
+@import "tailwindcss";
+@source "../../node_modules/@mf/core/src/admin";
+@source "../../node_modules/@mf/core/src/legal";
+
+@layer base {
+  :root {
+    /* ── #10 Warm Tactile Native App Palette ──────────────────── */
+    --bg-snow: #FAF9F6;
+    --bg-well: #F2F0EB;
+    --bg-well-hover: #EAE7E0;
+    --surface: #FFFFFF;
+    --surface-soft: #FCFBF9;
+
+    --ink-1: #18181B;
+    --ink-2: #57534E;
+    --ink-3: #8A857E;
+    --ink-4: #A8A29E;
+
+    --divider: rgba(28, 25, 23, 0.065);
+    --hairline: rgba(24, 24, 27, 0.045);
+
+    --cobalt: #2563EB;
+    --cobalt-deep: #1D4ED8;
+    --cobalt-soft: rgba(37, 99, 235, 0.09);
+    --cobalt-ring: rgba(37, 99, 235, 0.22);
+
+    --sage: #15803D;
+    --sage-deep: #166534;
+    --sage-soft: rgba(21, 128, 61, 0.095);
+    --sage-glow: rgba(21, 128, 61, 0.14);
+
+    --amber: #D97706;
+    --amber-deep: #B45309;
+    --amber-soft: rgba(217, 119, 6, 0.11);
+
+    --rose: #DC2626;
+    --rose-soft: rgba(220, 38, 38, 0.09);
+
+    --slate-bar: #3F3F46;
+    --clay-bar: #A8A29E;
+
+    --shadow-sheet:
+      0 0 0 1px rgba(24, 24, 27, 0.035),
+      0 1px 2px rgba(24, 24, 27, 0.04),
+      0 8px 24px -4px rgba(24, 24, 27, 0.06);
+    --shadow-sheet-hover:
+      0 0 0 1px rgba(24, 24, 27, 0.045),
+      0 2px 4px rgba(24, 24, 27, 0.04),
+      0 14px 32px -6px rgba(24, 24, 27, 0.085);
+    --shadow-pill:
+      0 1px 2px rgba(24, 24, 27, 0.06),
+      0 3px 10px -1px rgba(24, 24, 27, 0.07);
+    --shadow-thumb:
+      0 1px 2px rgba(24, 24, 27, 0.12),
+      0 4px 12px rgba(24, 24, 27, 0.14),
+      0 0 0 1px rgba(24, 24, 27, 0.05);
+
+    --spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-spring: var(--spring);
+
+    --radius-xl: 24px;
+    --radius-lg: 18px;
+    --radius-md: 14px;
+    --radius-sm: 10px;
+    --radius-pill: 9999px;
+
+    --font-sans: 'DM Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+    --font-display: 'DM Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+
+    /* ── Standard Monorepo / Subpage Aliases ──────────────────── */
+    --bg: var(--bg-snow);
+    --surface-alt: var(--bg-well);
+    --ink: var(--ink-1);
+    --muted: var(--ink-2);
+    --accent: var(--cobalt);
+    --accent-ink: #FFFFFF;
+    --border: rgba(28, 25, 23, 0.08);
+    --radius: 14px;
+
+    --bg-ivory: var(--bg-snow);
+    --bg-paper: var(--surface);
+    --ink-primary: var(--ink-1);
+    --ink-muted: var(--ink-2);
+    --accent-sage: var(--sage);
+    --accent-gold: var(--amber);
+    --border-warm: var(--border);
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html {
+    background-color: var(--bg-snow);
+    color: var(--ink-1);
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    overflow-x: hidden;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    background:
+      radial-gradient(ellipse 90% 42% at 50% -12%, rgba(255, 255, 255, 0.96) 0%, rgba(250, 249, 246, 0) 70%),
+      radial-gradient(circle at 86% 12%, rgba(37, 99, 235, 0.035) 0%, transparent 44%),
+      radial-gradient(circle at 12% 26%, rgba(21, 128, 61, 0.028) 0%, transparent 44%),
+      var(--bg-snow);
+    color: var(--ink-1);
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .font-display, .font-serif-display {
+    font-family: var(--font-display);
+    letter-spacing: -0.025em;
+  }
+}
+
+.mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Sticky Translucent Warm-Snow Native App Header ────────────── */
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: rgba(250, 249, 246, 0.84);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-bottom: 1px solid var(--divider);
+  transition: background 0.25s var(--spring);
+}
+
+.app-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: linear-gradient(155deg, #2563EB 0%, #1E40AF 100%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.35),
+    0 2px 8px -1px rgba(37, 99, 235, 0.35);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.year-tag {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 6.5px;
+  border-radius: 6px;
+  background: var(--bg-well);
+  color: var(--ink-2);
+  letter-spacing: 0.01em;
+}
+
+.header-nav-link {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+  padding: 6px 10px;
+  border-radius: 10px;
+  transition: color 0.2s var(--spring), background 0.2s var(--spring);
+  white-space: nowrap;
+}
+
+.header-nav-link:hover {
+  color: var(--ink-1);
+  background: var(--bg-well);
+}
+
+.header-nav-link.is-active {
+  color: var(--cobalt);
+  background: var(--cobalt-soft);
+}
+
+.lang-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg-well);
+  box-shadow: inset 0 1px 1.5px rgba(24, 24, 27, 0.04);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.lang-switch a {
+  padding: 4px 8px;
+  border-radius: 7.5px;
+  color: var(--ink-3);
+  transition: color 0.2s var(--spring), background 0.2s var(--spring), box-shadow 0.2s var(--spring);
+}
+
+.lang-switch a:hover {
+  color: var(--ink-1);
+}
+
+.lang-switch a.is-active {
+  background: var(--surface);
+  color: var(--ink-1);
+  box-shadow: 0 1px 2px rgba(24, 24, 27, 0.08);
+}
+
+/* ── Spring Sliding Segmented Control ──────────────────────────── */
+.segmented {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 4px;
+  border-radius: 14px;
+  background: var(--bg-well);
+  box-shadow: inset 0 1px 2px rgba(24, 24, 27, 0.05);
+  user-select: none;
+}
+
+.segmented--auto {
+  grid-auto-columns: auto;
+}
+
+.segmented-thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: 10.5px;
+  background: var(--surface);
+  box-shadow: var(--shadow-pill);
+  transition: transform 0.42s var(--spring), width 0.42s var(--spring);
+  pointer-events: none;
+  will-change: transform, width;
+}
+
+.segmented-btn {
+  position: relative;
+  z-index: 1;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+  padding: 8px 15px;
+  border-radius: 10px;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: color 0.25s var(--spring);
+}
+
+.segmented-btn:hover,
+.segmented-btn[aria-selected="true"],
+.segmented-btn[aria-checked="true"],
+.segmented-btn.is-active {
+  color: var(--ink-1);
+}
+
+.segmented-btn:focus-visible {
+  outline: 2px solid var(--cobalt);
+  outline-offset: -2px;
+}
+
+/* ── Floating Tactile Sheets ───────────────────────────────────── */
+.sheet {
+  background: var(--surface);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sheet);
+  padding: 22px 24px;
+  transition: box-shadow 0.3s var(--spring), transform 0.25s var(--spring);
+}
+
+.sheet--compact {
+  padding: 18px 20px;
+}
+
+.sheet--hoverable:hover {
+  box-shadow: var(--shadow-sheet-hover);
+  transform: translateY(-2px);
+}
+
+.wallet-hero {
+  position: relative;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 90% 80% at 95% -15%, rgba(21, 128, 61, 0.095) 0%, transparent 62%),
+    radial-gradient(ellipse 65% 65% at 5% 110%, rgba(37, 99, 235, 0.055) 0%, transparent 60%),
+    #FFFFFF;
+  transition: background 0.4s var(--spring), box-shadow 0.3s var(--spring);
+}
+
+.wallet-hero.verdict-caution {
+  background:
+    radial-gradient(ellipse 90% 80% at 95% -15%, rgba(217, 119, 6, 0.1) 0%, transparent 62%),
+    radial-gradient(ellipse 65% 65% at 5% 110%, rgba(37, 99, 235, 0.04) 0%, transparent 60%),
+    #FFFFFF;
+}
+
+.wallet-hero.verdict-stay {
+  background:
+    radial-gradient(ellipse 90% 80% at 95% -15%, rgba(220, 38, 38, 0.075) 0%, transparent 62%),
+    radial-gradient(ellipse 65% 65% at 5% 110%, rgba(168, 162, 158, 0.07) 0%, transparent 60%),
+    #FFFFFF;
+}
+
+/* ── Warm Tactile Stat Well & Pills ────────────────────────────── */
+.stat-well {
+  background: rgba(242, 240, 235, 0.72);
+  border-radius: 14px;
+  padding: 11px 13px;
+}
+
+.pill-chip,
+.chip-btn {
+  appearance: none;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5.5px 11px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-well);
+  color: var(--ink-2);
+  cursor: pointer;
+  transition: background 0.2s var(--spring), color 0.2s var(--spring), transform 0.15s var(--spring), box-shadow 0.2s var(--spring);
+}
+
+.pill-chip:hover,
+.chip-btn:hover {
+  background: var(--bg-well-hover);
+  color: var(--ink-1);
+}
+
+.pill-chip:active,
+.chip-btn:active {
+  transform: scale(0.95);
+}
+
+.pill-chip.is-active,
+.chip-btn.is-active {
+  background: var(--cobalt-soft);
+  color: var(--cobalt);
+  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.22);
+}
+
+.verdict-badge,
+.verdict-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5.5px 12px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  transition: background 0.3s var(--spring), color 0.3s var(--spring);
+}
+
+.verdict-badge.is-worth,
+.verdict-chip.is-worth {
+  background: var(--sage-soft);
+  color: var(--sage);
+}
+
+.verdict-badge.is-borderline,
+.verdict-chip.is-borderline {
+  background: var(--amber-soft);
+  color: var(--amber-deep);
+}
+
+.verdict-badge.is-stay,
+.verdict-chip.is-stay {
+  background: var(--rose-soft);
+  color: var(--rose);
+}
+
+.verdict-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  flex-shrink: 0;
+}
+
+/* ── iOS 26 Tactile Range Slider ───────────────────────────────── */
+input[type="range"].tactile-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: linear-gradient(
+    to right,
+    var(--slider-fill, var(--cobalt)) 0%,
+    var(--slider-fill, var(--cobalt)) var(--pct, 50%),
+    var(--bg-well) var(--pct, 50%),
+    var(--bg-well) 100%
+  );
+  outline: none;
+  cursor: pointer;
+  box-shadow: inset 0 1px 2px rgba(24, 24, 27, 0.06);
+}
+
+input[type="range"].tactile-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: var(--shadow-thumb);
+  cursor: grab;
+  transition: transform 0.22s var(--spring), box-shadow 0.22s var(--spring);
+}
+
+input[type="range"].tactile-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.08);
+}
+
+input[type="range"].tactile-slider:active::-webkit-slider-thumb {
+  cursor: grabbing;
+  transform: scale(1.13);
+  box-shadow:
+    0 2px 5px rgba(24, 24, 27, 0.14),
+    0 6px 18px rgba(37, 99, 235, 0.22),
+    0 0 0 3px rgba(37, 99, 235, 0.14);
+}
+
+input[type="range"].tactile-slider::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: var(--shadow-thumb);
+  cursor: grab;
+  transition: transform 0.22s var(--spring);
+}
+
+input[type="range"].tactile-slider:focus-visible::-webkit-slider-thumb {
+  box-shadow: var(--shadow-thumb), 0 0 0 4px var(--cobalt-ring);
+}
+
+/* ── Tactile Inputs, Selects & iOS Switch ──────────────────────── */
+.tactile-input,
+.tactile-select {
+  width: 100%;
+  border: 1px solid rgba(28, 25, 23, 0.09);
+  border-radius: 12px;
+  background: var(--bg-well);
+  color: var(--ink-1);
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 8.5px 12px;
+  outline: none;
+  transition: background 0.2s var(--spring), border-color 0.2s var(--spring), box-shadow 0.2s var(--spring);
+}
+
+.tactile-input:focus,
+.tactile-select:focus {
+  background: var(--surface);
+  border-color: var(--cobalt);
+  box-shadow: 0 0 0 3px var(--cobalt-ring);
+}
+
+.ios-switch {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  background: rgba(24, 24, 27, 0.15);
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.28s var(--spring);
+}
+
+.ios-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 1px 3px rgba(24, 24, 27, 0.18), 0 1px 1px rgba(24, 24, 27, 0.08);
+  transition: transform 0.34s var(--spring);
+}
+
+.ios-switch[aria-checked="true"] {
+  background: var(--cobalt);
+}
+
+.ios-switch[aria-checked="true"]::after {
+  transform: translateX(18px);
+}
+
+.ios-switch--amber[aria-checked="true"] {
+  background: var(--amber);
+}
+
+/* ── Proportional Split Comparison Bars ────────────────────────── */
+.split-bar {
+  height: 14px;
+  border-radius: 999px;
+  background: var(--bg-well);
+  overflow: hidden;
+  display: flex;
+  padding: 2px;
+  gap: 2px;
+}
+
+.bar-seg {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.52s var(--spring), opacity 0.25s;
+  min-width: 0;
+}
+
+.bar-seg--llc {
+  background: linear-gradient(90deg, #52525B 0%, #3F3F46 100%);
+}
+
+.bar-seg--fica {
+  background: linear-gradient(90deg, #3B82F6 0%, #2563EB 100%);
+}
+
+.bar-seg--overhead {
+  background: linear-gradient(90deg, #F59E0B 0%, #D97706 100%);
+}
+
+.bar-seg--state {
+  background: #A8A29E;
+}
+
+.bar-seg--qbi {
+  background: #F97316;
+}
+
+.bar-seg--saved {
+  background: repeating-linear-gradient(
+    -45deg,
+    rgba(21, 128, 61, 0.14),
+    rgba(21, 128, 61, 0.14) 5px,
+    rgba(21, 128, 61, 0.25) 5px,
+    rgba(21, 128, 61, 0.25) 10px
+  );
+  box-shadow: inset 0 0 0 1px rgba(21, 128, 61, 0.35);
+}
+
+/* ── Tactile Buttons & Cards (including shared aliases) ────────── */
+.btn-primary,
+.ui-btn-primary {
+  appearance: none;
+  border: 0;
+  border-radius: 13px;
+  background: var(--cobalt);
+  color: #FFFFFF;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 2px 8px -1px rgba(37, 99, 235, 0.36);
+  transition: background 0.2s var(--spring), transform 0.16s var(--spring), box-shadow 0.2s;
+}
+
+.btn-primary:hover,
+.ui-btn-primary:hover {
+  background: var(--cobalt-deep);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    0 4px 14px -2px rgba(37, 99, 235, 0.44);
+}
+
+.btn-primary:active,
+.ui-btn-primary:active {
+  transform: scale(0.98);
+}
+
+.btn-secondary {
+  appearance: none;
+  border: 0;
+  border-radius: 13px;
+  background: var(--bg-well);
+  color: var(--ink-1);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  transition: background 0.2s var(--spring), transform 0.16s var(--spring);
+}
+
+.btn-secondary:hover {
+  background: var(--bg-well-hover);
+}
+
+.btn-secondary:active {
+  transform: scale(0.97);
+}
+
+.ui-card,
+.paper-card {
+  background: var(--surface);
+  border: 1px solid rgba(28, 25, 23, 0.06);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sheet);
+  transition: box-shadow 0.25s var(--spring), border-color 0.25s var(--spring), transform 0.25s var(--spring);
+}
+
+.ui-card:hover,
+.paper-card:hover {
+  border-color: rgba(37, 99, 235, 0.25);
+  box-shadow: var(--shadow-sheet-hover);
+}
+
+/* ── View Panel Enter Animation ────────────────────────────────── */
+.view-panel {
+  display: none;
+}
+
+.view-panel.is-active {
+  display: block;
+  animation: sheetEnter 0.34s var(--spring) forwards;
+}
+
+@keyframes sheetEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ── Dynamic Island Toast ──────────────────────────────────────── */
+.app-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate(-50%, 24px) scale(0.94);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 100;
+  background: #18181B;
+  color: #FAF9F6;
+  padding: 10px 16px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 10px 30px rgba(24, 24, 27, 0.24);
+  transition: transform 0.36s var(--spring), opacity 0.25s ease;
+  white-space: nowrap;
+}
+
+.app-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
+}
+
+/* ── Things 3 Circular Checkbox ────────────────────────────────── */
+.things-check {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 1.75px solid rgba(24, 24, 27, 0.18);
+  background: transparent;
+  display: grid;
+  place-items: center;
+  color: #FFFFFF;
+  transition: all 0.28s var(--spring);
+}
+
+.q-card.is-paid .things-check {
+  border-color: var(--sage);
+  background: var(--sage);
+  box-shadow: 0 2px 8px rgba(21, 128, 61, 0.28);
+}
+
+/* ── Modern Motion Primitives ──────────────────────────────────── */
+@view-transition {
+  navigation: auto;
+}
+
+.spring-press {
+  transition: transform 220ms var(--spring), background-color 180ms ease;
+}
+
+.spring-press:active {
+  transform: scale(0.96);
+}
+
+/* ── Embed Mode (`?embed=1`) ───────────────────────────────────── */
+html.is-embed header,
+html.is-embed footer,
+html.is-embed .embed-hide {
+  display: none !important;
+}
+
+html.is-embed body {
+  background: var(--bg-snow) !important;
+}
+
+html.is-embed main {
+  padding-top: 0.5rem !important;
+  padding-bottom: 0.5rem !important;
+}
+
+/* ── Responsive Polish (390px Mobile) ──────────────────────────── */
+@media (max-width: 640px) {
+  .sheet {
+    padding: 18px 16px;
+    border-radius: 20px;
+  }
+
+  .segmented-btn {
+    font-size: 12px;
+    padding: 7.5px 8px;
+  }
+}
+
+/* ── Print-Only CPA Memo Helpers ───────────────────────────────── */
+.print-only-memo {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: letter portrait;
+    margin: 0.45in;
+  }
+
+  html,
+  body {
+    background: #FFFFFF !important;
+    color: #18181B !important;
+    font-size: 11px !important;
+    line-height: 1.38 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  header,
+  footer,
+  nav,
+  aside,
+  .no-print,
+  .embed-hide,
+  .app-toast,
+  #mobileStickyBar,
+  #scorpToast,
+  #scorpTabSegmented,
+  #liveProfilePill,
+  #resetCalcBtn,
+  #panel-schedule,
+  #panel-states,
+  #calcControlsCol,
+  #ssActionBar,
+  #emailReportCard,
+  #contextualBrandCard,
+  button,
+  select,
+  input {
+    display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  #calculator {
+    max-width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  #panel-split {
+    display: block !important;
+    animation: none !important;
+  }
+
+  #panel-split > .grid {
+    display: block !important;
+  }
+
+  #ss-result-sheet {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+
+  #ss-result-sheet > * + * {
+    margin-top: 10px !important;
+  }
+
+  .print-only-memo {
+    display: block !important;
+  }
+
+  .sheet,
+  .sheet--compact,
+  .wallet-hero {
+    background: #FFFFFF !important;
+    box-shadow: none !important;
+    border: 1px solid #D4D4D8 !important;
+    border-radius: 10px !important;
+    padding: 12px 16px !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .stat-well {
+    background: #F4F4F5 !important;
+    border: 1px solid #E4E4E7 !important;
+    border-radius: 8px !important;
+    padding: 7px 10px !important;
+  }
+
+  #heroSavingsValue {
+    font-size: 2rem !important;
+  }
+
+  .verdict-badge {
+    border: 1px solid currentColor !important;
+    padding: 3px 9px !important;
+    font-size: 10.5px !important;
+  }
+
+  .split-bar {
+    height: 10px !important;
+    border: 1px solid #E4E4E7 !important;
+  }
+}

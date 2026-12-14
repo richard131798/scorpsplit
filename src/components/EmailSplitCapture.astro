@@ -1,0 +1,176 @@
+---
+import { SITE } from '../config/site';
+
+interface Props {
+  lang?: 'en' | 'es';
+  /** Default calculator URL (https://scorpsplit.com/...) sent in the email */
+  defaultDraftUrl: string;
+  /** Short email subject/title tag (<=80 chars) */
+  defaultDraftTitle: string;
+  /** Context label for /api/track meta */
+  trackContext?: string;
+  /** Compact heading override */
+  heading?: string;
+  subtitle?: string;
+}
+
+const {
+  lang = 'en',
+  defaultDraftUrl,
+  defaultDraftTitle,
+  trackContext = 'subpage',
+  heading,
+  subtitle,
+} = Astro.props;
+
+const isEs = lang === 'es';
+const formId = `emailSplit_${Math.random().toString(36).slice(2, 8)}`;
+const safeUrl = defaultDraftUrl.startsWith('http')
+  ? defaultDraftUrl
+  : `${SITE.url}${defaultDraftUrl.startsWith('/') ? '' : '/'}${defaultDraftUrl}`;
+const headingText =
+  heading ||
+  (isEs
+    ? 'Envía este cálculo 2026 + recordatorio Form 2553 a tu correo'
+    : 'Email this 2026 split + Form 2553 deadline reminder');
+const subText =
+  subtitle ||
+  (isEs
+    ? 'Recibe un enlace guardado con estos números exactos para revisar con tu contador (CPA). Cero spam.'
+    : 'Get a saved link with these exact numbers to review with your CPA or spouse. One clean email, zero spam.');
+const placeholderText = isEs ? 'tu@correo.com' : 'you@domain.com';
+const btnText = isEs ? 'Enviar mi cálculo →' : 'Email My Split →';
+---
+
+<section
+  class="sheet p-5 sm:p-6 my-6"
+  data-track-sec="email_split_capture"
+  data-email-capture-wrap
+>
+  <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+    <div class="space-y-1 max-w-xl">
+      <div class="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider" style="color: var(--cobalt, #2563EB);">
+        <span>✉</span>
+        <span>{isEs ? 'Respaldo 2026 en tu correo' : 'Save & Share With Your CPA'}</span>
+      </div>
+      <h2 class="text-base sm:text-lg font-extrabold tracking-tight" style="color: var(--ink-1, #18181B);">
+        {headingText}
+      </h2>
+      <p class="text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2, #57534E);">
+        {subText}
+      </p>
+    </div>
+
+    <form
+      id={formId}
+      class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 w-full lg:w-auto lg:min-w-[380px]"
+      data-draft-url={safeUrl}
+      data-draft-title={defaultDraftTitle.slice(0, 80)}
+      data-track-context={trackContext}
+      data-lang={lang}
+      novalidate
+    >
+      <label for={`${formId}_input`} class="sr-only">{placeholderText}</label>
+      <input
+        id={`${formId}_input`}
+        name="report_email"
+        type="email"
+        required
+        autocomplete="email"
+        placeholder={placeholderText}
+        class="flex-1 min-w-0 rounded-xl px-3.5 py-2.5 text-sm font-medium outline-none transition"
+        style="background: var(--bg-well, #F2F0EB); color: var(--ink-1, #18181B); border: 1px solid var(--divider, rgba(28,25,23,0.08));"
+      />
+      <button
+        type="submit"
+        class="shrink-0 rounded-xl px-4 py-2.5 text-sm font-bold text-white cursor-pointer transition hover:opacity-95 active:scale-[0.99]"
+        style="background: var(--cobalt, #2563EB); box-shadow: 0 4px 12px -2px rgba(37,99,235,0.32);"
+      >
+        {btnText}
+      </button>
+    </form>
+  </div>
+  <p
+    id={`${formId}_status`}
+    class="mt-2.5 text-xs font-semibold hidden"
+    role="status"
+    aria-live="polite"
+  ></p>
+</section>
+
+<script is:inline define:vars={{ formId, isEs }}>
+  (function () {
+    var form = document.getElementById(formId);
+    var input = document.getElementById(formId + '_input');
+    var status = document.getElementById(formId + '_status');
+    if (!form || !input || !status) return;
+    var btn = form.querySelector('button[type="submit"]');
+    var origBtnText = btn ? btn.textContent : '';
+
+    form.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var email = String(input.value || '').trim();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        status.textContent = isEs ? 'Ingresa un correo electrónico válido.' : 'Please enter a valid email address.';
+        status.style.color = 'var(--rose, #DC2626)';
+        status.classList.remove('hidden');
+        input.focus();
+        return;
+      }
+
+      var draftUrl = form.getAttribute('data-draft-url') || location.href;
+      var draftTitle = form.getAttribute('data-draft-title') || '2026 S-Corp Tax Split';
+      var ctx = form.getAttribute('data-track-context') || 'subpage';
+
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = isEs ? 'Enviando…' : 'Sending…';
+      }
+      status.classList.add('hidden');
+
+      fetch('/api/draft-email', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email, draftUrl: draftUrl, draftTitle: draftTitle }),
+      })
+        .then(function (r) {
+          return r.json().then(function (d) {
+            return { ok: r.ok, data: d };
+          });
+        })
+        .then(function (res) {
+          if (res.ok && res.data && res.data.ok) {
+            status.textContent = isEs
+              ? '¡Enviado! Revisa tu bandeja de entrada para abrir tu enlace guardado 2026.'
+              : 'Sent! Check your inbox for your saved 2026 split link and CPA notes.';
+            status.style.color = 'var(--sage, #15803D)';
+            status.classList.remove('hidden');
+            input.value = '';
+            fetch('/api/track', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              keepalive: true,
+              body: JSON.stringify({ type: 'lead_email_sent', path: location.pathname, meta: ctx }),
+            }).catch(function () {});
+          } else {
+            status.textContent =
+              (res.data && res.data.error) ||
+              (isEs ? 'No se pudo enviar ahora. Intenta de nuevo en un momento.' : 'Could not send right now. Please try again shortly.');
+            status.style.color = 'var(--rose, #DC2626)';
+            status.classList.remove('hidden');
+          }
+        })
+        .catch(function () {
+          status.textContent = isEs ? 'Error de conexión. Intenta de nuevo.' : 'Connection error. Please try again.';
+          status.style.color = 'var(--rose, #DC2626)';
+          status.classList.remove('hidden');
+        })
+        .finally(function () {
+          if (btn) {
+            btn.disabled = false;
+            btn.textContent = origBtnText;
+          }
+        });
+    });
+  })();
+</script>

@@ -1,0 +1,165 @@
+---
+import { SITE } from '../config/site';
+
+export interface NextStepItem {
+  href: string;
+  label: string;
+  title: string;
+  desc: string;
+}
+
+export interface NextStepTheme {
+  surface?: string;
+  surfaceAlt?: string;
+  border?: string;
+  ink?: string;
+  muted?: string;
+  accent?: string;
+}
+
+interface Props {
+  items?: NextStepItem[];
+  currentPath?: string;
+  theme?: NextStepTheme;
+  lang?: string;
+  hide?: boolean;
+}
+
+const { items, currentPath = Astro.url.pathname, theme, lang = 'en', hide = false } = Astro.props;
+const isEs = lang === 'es';
+
+const norm = (p: string) => {
+  const clean = String(p || '/')
+    .split(/[?#]/)[0]
+    .replace(/\/index\.html$/i, '/')
+    .replace(/\.html$/i, '')
+    .replace(/\/+$/, '');
+  return clean || '/';
+};
+const cur = norm(currentPath);
+
+// Skip legal, admin, and 404 routes so compliance pages stay distraction-free
+const skipRe = /^\/(admin|404|about|privacy|terms|refund)(\/|$)/i;
+const hidden = hide || skipRe.test(cur);
+
+const themeVars = [
+  theme?.surface ? `--surface:${theme.surface}` : '',
+  theme?.surfaceAlt ? `--bg-well:${theme.surfaceAlt}` : '',
+  theme?.border ? `--divider:${theme.border}` : '',
+  theme?.ink ? `--ink-1:${theme.ink}` : '',
+  theme?.muted ? `--ink-2:${theme.muted}` : '',
+  theme?.accent ? `--cobalt:${theme.accent}` : '',
+]
+  .filter(Boolean)
+  .join(';');
+
+const defaultEnItems: NextStepItem[] = [
+  {
+    href: '/#calculator',
+    label: 'Calculator',
+    title: '2026 S-Corp Split Calculator',
+    desc: 'Model exact LLC vs S-Corp FICA savings, QBI interaction, and quarterly estimates.',
+  },
+  {
+    href: '/states/',
+    label: '51 Jurisdictions',
+    title: '50-State + DC S-Corp Surtax Rules',
+    desc: 'Compare CA 1.5%, NYC 8.85% GCT, TN 6.5%, DC 8.25%, and zero-surtax states.',
+  },
+  {
+    href: '/salary/',
+    label: 'IRS Defense',
+    title: 'Reasonable Salary Benchmarks',
+    desc: 'BLS wage medians and IRS audit-safe ratios across 12 solo professions.',
+  },
+  {
+    href: '/tax-guides/',
+    label: 'Tax Guides',
+    title: '2026 Form 2553 & QBI Playbooks',
+    desc: 'Exact break-even math, Rev. Proc. 2013-30 late relief, and payroll checklists.',
+  },
+];
+
+const defaultEsItems: NextStepItem[] = [
+  {
+    href: '/es/',
+    label: 'Calculadora',
+    title: 'Calculadora S-Corp 2026 (EE. UU.)',
+    desc: 'Calcula el ahorro exacto de impuesto FICA, impacto QBI y pagos trimestrales.',
+  },
+  {
+    href: '/es/estados/',
+    label: '51 Jurisdicciones',
+    title: 'Impuestos S-Corp en 50 Estados + DC',
+    desc: 'Compara impuestos estatales en CA (1.5%), NYC (8.85%), TX, FL y más.',
+  },
+  {
+    href: '/salary/',
+    label: 'Salarios (EN)',
+    title: 'Referencias de Salario Razonable',
+    desc: 'Medianas salariales del BLS y rangos seguros ante el IRS por profesión.',
+  },
+  {
+    href: '/tax-guides/',
+    label: 'Guías (EN)',
+    title: 'Guías de Formulario 2553 y QBI',
+    desc: 'Punto de equilibrio real, nómina W-2 y fechas trimestrales 1040-ES.',
+  },
+];
+
+const source = Array.isArray(items) && items.length ? items : isEs ? defaultEsItems : defaultEnItems;
+const seen = new Set<string>();
+const visible = source
+  .filter((it) => {
+    const h = norm(it.href);
+    if (!it.href || h === cur || seen.has(h) || skipRe.test(h)) return false;
+    seen.add(h);
+    return true;
+  })
+  .slice(0, 3);
+---
+
+{!hidden && visible.length > 0 && (
+  <aside
+    aria-label={isEs ? 'Siguientes pasos recomendados' : 'Recommended next steps'}
+    data-track-sec="next_steps"
+    class="next-steps-strip embed-hide no-print print:hidden border-t py-10"
+    style={`${themeVars ? `${themeVars};` : ''}border-color: var(--divider); background: rgba(242, 240, 235, 0.45);`}
+  >
+    <div class="mx-auto max-w-6xl px-4 sm:px-6">
+      <div class="mb-4 flex items-center justify-between gap-2">
+        <span class="text-[11px] font-bold uppercase tracking-[0.08em]" style="color: var(--ink-3);">
+          {isEs ? 'Siguientes pasos' : 'Recommended Next Steps'}
+        </span>
+        <span class="text-xs font-medium" style="color: var(--ink-3);">
+          {isEs ? `Continuar en ${SITE.name}` : `Continue on ${SITE.name}`}
+        </span>
+      </div>
+      <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-3">
+        {visible.map((item) => (
+          <a
+            href={item.href}
+            class="sheet sheet--compact sheet--hoverable group flex flex-col justify-between"
+            style="border-radius: 18px;"
+          >
+            <div>
+              <div class="text-[11px] font-bold uppercase tracking-[0.07em]" style="color: var(--cobalt);">
+                {item.label}
+              </div>
+              <div class="mt-1.5 text-[15px] font-bold leading-snug" style="color: var(--ink-1);">
+                {item.title}
+              </div>
+              <p class="mt-1.5 text-xs leading-relaxed" style="color: var(--ink-2);">
+                {item.desc}
+              </p>
+            </div>
+            <div class="mt-4 inline-flex items-center gap-1 text-xs font-bold transition-transform duration-200 group-hover:translate-x-0.5" style="color: var(--cobalt);">
+              <span>{isEs ? 'Abrir' : 'Open'}</span>
+              <span aria-hidden="true">→</span>
+            </div>
+          </a>
+        ))}
+      </div>
+    </div>
+  </aside>
+)}

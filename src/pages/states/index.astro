@@ -1,0 +1,560 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SITE } from '../../config/site';
+import {
+  ALL_SCORP_STATES,
+  SCORP_STATES,
+  SCORP_PARTNERS,
+  IRS_2026,
+  DATA_AUDIT_DATE,
+  calculateScorpSplit,
+  fmtUsd,
+} from '../../data/scorp-tax';
+
+const BASELINE_PROFIT = 140000;
+const BASELINE_SALARY = 58800; // 42% W-2 ratio
+
+const stateRows = ALL_SCORP_STATES.map((state) => {
+  const res = calculateScorpSplit({
+    netProfit: BASELINE_PROFIT,
+    w2Salary: BASELINE_SALARY,
+    stateCode: state.code,
+  });
+  const nycRes =
+    state.code === 'NY'
+      ? calculateScorpSplit({
+          netProfit: BASELINE_PROFIT,
+          w2Salary: BASELINE_SALARY,
+          stateCode: 'NY',
+          nycResident: true,
+        })
+      : null;
+  return { state, res, nycRes };
+});
+
+const friendlyCount = ALL_SCORP_STATES.filter((s) => s.tier === 'friendly').length;
+const moderateCount = ALL_SCORP_STATES.filter((s) => s.tier === 'moderate').length;
+const trapCount = ALL_SCORP_STATES.filter((s) => s.tier === 'trap').length;
+
+const trapCards = [
+  {
+    code: 'NYC',
+    slug: 'new-york',
+    name: 'New York City (5 Boroughs)',
+    rateLabel: '8.85% NYC GCT',
+    breakEven: '$220,000+',
+    res: calculateScorpSplit({
+      netProfit: BASELINE_PROFIT,
+      w2Salary: BASELINE_SALARY,
+      stateCode: 'NY',
+      nycResident: true,
+    }),
+    note: 'NYC refuses S-Corp pass-through status and taxes distributions at 8.85% General Corporation Tax.',
+  },
+  {
+    code: 'DC',
+    slug: 'district-of-columbia',
+    name: 'District of Columbia',
+    rateLabel: '8.25% Franchise ($250 min)',
+    breakEven: fmtUsd(SCORP_STATES.DC.breakEvenProfit),
+    res: calculateScorpSplit({
+      netProfit: BASELINE_PROFIT,
+      w2Salary: BASELINE_SALARY,
+      stateCode: 'DC',
+    }),
+    note: 'D.C. Form D-20 taxes S-Corp net income at the full 8.25% corporate rate, erasing federal FICA relief.',
+  },
+  {
+    code: 'TN',
+    slug: 'tennessee',
+    name: 'Tennessee',
+    rateLabel: '6.5% Excise (> $50k)',
+    breakEven: fmtUsd(SCORP_STATES.TN.breakEvenProfit),
+    res: calculateScorpSplit({
+      netProfit: BASELINE_PROFIT,
+      w2Salary: BASELINE_SALARY,
+      stateCode: 'TN',
+    }),
+    note: 'Form FAE 170 levies 6.5% Excise Tax on LLC/S-Corp profit above $50k while sole props stay exempt.',
+  },
+  {
+    code: 'CA',
+    slug: 'california',
+    name: 'California',
+    rateLabel: '1.5% FTB ($800 min)',
+    breakEven: fmtUsd(SCORP_STATES.CA.breakEvenProfit),
+    res: calculateScorpSplit({
+      netProfit: BASELINE_PROFIT,
+      w2Salary: BASELINE_SALARY,
+      stateCode: 'CA',
+    }),
+    note: 'Form 100S charges 1.5% on net income ($800 floor), lifting solo break-even from $75k to $95k.',
+  },
+];
+
+const partners = SCORP_PARTNERS.filter((p) => p.slug === 'gusto' || p.slug === 'collective');
+
+const faqs = [
+  {
+    q: 'Which states penalize S-Corps the most in 2026?',
+    a: 'New York City (8.85% General Corporation Tax), Washington, D.C. (8.25% Corporate Franchise Tax), New Hampshire (7.5% Business Profits Tax above $109k gross receipts), and Tennessee (6.5% Excise Tax above $50k) impose the heaviest entity-level surtaxes. California and Illinois add a smaller 1.5% entity tax that raises break-even to $90,000–$95,000 rather than eliminating savings.',
+  },
+  {
+    q: 'Can I avoid my home state S-Corp tax by forming in Wyoming or Texas?',
+    a: 'No. State tax nexus follows where you physically live and perform services. Forming a Wyoming or Delaware S-Corp while working from California, New York City, or Illinois forces you to register as a foreign corporation and pay both states’ fees plus your home state’s S-Corp surtax.',
+  },
+  {
+    q: 'How is the $140,000 worked net savings calculated for every state?',
+    a: 'Every row runs the exact same 2026 baseline: $140,000 net business profit, $58,800 W-2 officer salary (42%), $184,500 Social Security wage base, 20% Section 199A QBI interaction (Single filer), $1,800 solo compliance overhead (payroll + Form 1120-S), and each state’s statutory S-Corp entity tax or minimum fee.',
+  },
+  {
+    q: 'Which states require a separate state S-Corp election beyond IRS Form 2553?',
+    a: 'New York is the main holdout requiring a separate state S-Corp election (Form CT-6) in addition to federal Form 2553. Nearly all other states — including Texas, Florida, California, Illinois, and New Jersey (which repealed its separate election requirement) — automatically honor federal S-Corp status.',
+  },
+];
+
+const hreflangLinks = [
+  { lang: 'en', href: 'https://scorpsplit.com/states/' },
+  { lang: 'es', href: 'https://scorpsplit.com/es/estados/' },
+  { lang: 'x-default', href: 'https://scorpsplit.com/states/' },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: SITE.name, item: `${SITE.url}/` },
+      { '@type': 'ListItem', position: 2, name: '51-State S-Corp Matrix', item: `${SITE.url}/states/` },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+
+const nextSteps = [
+  {
+    href: '/#calculator',
+    label: 'Interactive Simulator',
+    title: 'Run Your Exact 2026 S-Corp Split',
+    desc: 'Adjust profit, W-2 salary, filing status, and state surtaxes live in your browser.',
+  },
+  {
+    href: '/salary/',
+    label: 'IRS Benchmarks',
+    title: '12 Profession Reasonable Salaries',
+    desc: 'BLS medians, SSTB QBI rules, and audit-safe W-2 ratios by solo profession.',
+  },
+  {
+    href: '/tax-guides/california-new-york-scorp-surtax-traps/',
+    label: 'Deep Dive',
+    title: 'CA, NYC & D.C. Surtax Traps',
+    desc: 'Side-by-side Form 100S, NYC-3L, and D-20 math showing where S-Corps lose money.',
+  },
+];
+
+function formatEntityTax(rate: number, minTax: number): string {
+  const parts: string[] = [];
+  if (rate > 0) parts.push(`${Number((rate * 100).toFixed(2))}%`);
+  if (minTax > 0) parts.push(`${fmtUsd(minTax)} min`);
+  return parts.length ? parts.join(' · ') : '$0';
+}
+---
+
+<BaseLayout
+  title="2026 S-Corp Tax by State: 51-State Matrix | ScorpSplit"
+  description="Compare 2026 S-Corp entity taxes, minimum fees, break-even profit, and worked savings at $140k across all 50 states plus D.C. and NYC."
+  canonical={`${SITE.url}/states/`}
+  hreflangLinks={hreflangLinks}
+  pageType="states-index"
+  nextSteps={nextSteps}
+  jsonLd={jsonLd}
+>
+  <div class="states-shell min-h-screen" style="background: var(--bg-snow, #FAF9F6); color: var(--ink-1, #18181B);">
+    <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 space-y-8">
+      <!-- Breadcrumb & Hero -->
+      <section data-track-sec="states_hero" class="space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 text-xs font-medium" style="color: var(--ink-2, #57534E);">
+          <nav aria-label="Breadcrumb" class="flex items-center gap-1.5">
+            <a href="/" class="hover:underline">Home</a>
+            <span aria-hidden="true">/</span>
+            <span style="color: var(--ink-1, #18181B);" class="font-semibold">51-State S-Corp Matrix</span>
+          </nav>
+          <a
+            href="/es/estados/"
+            class="spring-press inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold border transition"
+            style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); color: var(--cobalt, #2563EB);"
+          >
+            Ver en Español →
+          </a>
+        </div>
+
+        <div class="rounded-2xl p-6 sm:p-8 border" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+          <div class="flex flex-wrap items-center gap-2 mb-3">
+            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold" style="background: rgba(37,99,235,0.1); color: var(--cobalt, #2563EB);">
+              Audited {DATA_AUDIT_DATE}
+            </span>
+            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold font-mono tabular-nums" style="background: var(--bg-well, #F2F0EB); color: var(--ink-2, #57534E);">
+              2026 SS Cap: {fmtUsd(IRS_2026.ssWageBase)}
+            </span>
+          </div>
+
+          <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight" style="color: var(--ink-1, #18181B);">
+            2026 S-Corp State Surtax Matrix: All 50 States + D.C.
+          </h1>
+          <p class="mt-3 max-w-3xl text-sm sm:text-base leading-relaxed" style="color: var(--ink-2, #57534E);">
+            Federal calculators hide state entity taxes that shift your S-Corp break-even point by up to <strong class="font-mono tabular-nums" style="color: var(--ink-1, #18181B);">$110,000</strong>.
+            Every jurisdiction below is modeled against the exact 2026 IRS Schedule SE formula at <strong class="font-mono tabular-nums" style="color: var(--ink-1, #18181B);">{fmtUsd(BASELINE_PROFIT)}</strong> net profit,
+            <strong class="font-mono tabular-nums" style="color: var(--ink-1, #18181B);">{fmtUsd(BASELINE_SALARY)}</strong> W-2 salary (42%), 20% QBI interaction, and <strong class="font-mono tabular-nums" style="color: var(--ink-1, #18181B);">{fmtUsd(IRS_2026.defaultComplianceOverhead)}</strong> solo payroll + Form 1120-S overhead.
+          </p>
+
+          <div class="mt-6 grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div class="rounded-xl p-4" style="background: var(--bg-well, #F2F0EB);">
+              <div class="text-xs font-semibold" style="color: var(--sage, #15803D);">S-Corp Friendly</div>
+              <div class="mt-1 text-2xl font-extrabold font-mono tabular-nums" style="color: var(--ink-1, #18181B);">{friendlyCount} States</div>
+              <p class="mt-1 text-xs" style="color: var(--ink-2, #57534E);">$0 entity rate · ~$75k–$80k break-even</p>
+            </div>
+            <div class="rounded-xl p-4" style="background: var(--bg-well, #F2F0EB);">
+              <div class="text-xs font-semibold" style="color: var(--amber, #D97706);">Moderate Surtax</div>
+              <div class="mt-1 text-2xl font-extrabold font-mono tabular-nums" style="color: var(--ink-1, #18181B);">{moderateCount} States</div>
+              <p class="mt-1 text-xs" style="color: var(--ink-2, #57534E);">1.5% entity tax or $250–$800 min · ~$82k–$95k break-even</p>
+            </div>
+            <div class="rounded-xl p-4" style="background: var(--bg-well, #F2F0EB);">
+              <div class="text-xs font-semibold" style="color: var(--rose, #DC2626);">Surtax Traps</div>
+              <div class="mt-1 text-2xl font-extrabold font-mono tabular-nums" style="color: var(--ink-1, #18181B);">{trapCount} Jurisdictions</div>
+              <p class="mt-1 text-xs" style="color: var(--ink-2, #57534E);">NYC 8.85%, D.C. 8.25%, NH 7.5%, TN 6.5%</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Biggest Traps Spotlight -->
+      <section data-track-sec="states_traps" class="space-y-4">
+        <div class="flex flex-wrap items-end justify-between gap-2">
+          <div>
+            <h2 class="text-lg sm:text-xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+              The 4 Biggest S-Corp Surtax Traps in 2026
+            </h2>
+            <p class="text-xs sm:text-sm" style="color: var(--ink-2, #57534E);">
+              Real net savings (or annual loss) at {fmtUsd(BASELINE_PROFIT)} profit and {fmtUsd(BASELINE_SALARY)} W-2 salary.
+            </p>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {trapCards.map((card) => {
+            const isLoss = !(card.res.netAnnualSavings > 0);
+            return (
+              <a
+                href={`/states/${card.slug}/`}
+                class="group rounded-2xl p-5 border flex flex-col justify-between transition hover:-translate-y-0.5"
+                style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+              >
+                <div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-mono text-xs font-bold px-2 py-0.5 rounded-md" style={`background: ${isLoss ? 'rgba(220,38,38,0.1)' : 'rgba(217,119,6,0.12)'}; color: ${isLoss ? 'var(--rose, #DC2626)' : 'var(--amber, #D97706)'};`}>
+                      {card.code}
+                    </span>
+                    <span class="font-mono text-[11px] font-semibold tabular-nums" style="color: var(--ink-2, #57534E);">
+                      {card.rateLabel}
+                    </span>
+                  </div>
+                  <h3 class="mt-3 text-base font-bold group-hover:underline" style="color: var(--ink-1, #18181B);">
+                    {card.name}
+                  </h3>
+                  <p class="mt-1.5 text-xs leading-relaxed" style="color: var(--ink-2, #57534E);">
+                    {card.note}
+                  </p>
+                </div>
+
+                <div class="mt-4 pt-3 border-t flex items-baseline justify-between gap-2" style="border-color: var(--divider, #E7E5E0);">
+                  <div>
+                    <div class="text-[11px]" style="color: var(--ink-2, #57534E);">Net at $140k</div>
+                    <div
+                      class="font-mono text-lg font-extrabold tabular-nums"
+                      style={`color: ${isLoss ? 'var(--rose, #DC2626)' : 'var(--sage, #15803D)'};`}
+                    >
+                      {card.res.netAnnualSavings > 0 ? '+' : ''}{fmtUsd(card.res.netAnnualSavings)}/yr
+                    </div>
+                  </div>
+                  <div class="text-right">
+                    <div class="text-[11px]" style="color: var(--ink-2, #57534E);">Break-Even</div>
+                    <div class="font-mono text-xs font-bold tabular-nums" style="color: var(--ink-1, #18181B);">
+                      {card.breakEven}
+                    </div>
+                  </div>
+                </div>
+              </a>
+            );
+          })}
+        </div>
+      </section>
+
+      <!-- Interactive Filter + Full 51-State Table -->
+      <section data-track-sec="states_matrix" class="rounded-2xl border overflow-hidden" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+        <div class="p-4 sm:p-6 border-b space-y-4" style="border-color: var(--divider, #E7E5E0);">
+          <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+            <div class="relative flex-1 max-w-md">
+              <label for="state-search-input" class="sr-only">Filter states by name, code, or tax form</label>
+              <input
+                id="state-search-input"
+                name="state_search"
+                type="search"
+                placeholder="Search state, code, or form (e.g. CA, Texas, 100S)..."
+                class="w-full rounded-xl px-4 py-2.5 text-sm border outline-none transition"
+                style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0); color: var(--ink-1, #18181B);"
+              />
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5 rounded-xl p-1" style="background: var(--bg-well, #F2F0EB);" role="group" aria-label="Filter by state tax tier">
+              <button type="button" data-tier-btn="all" class="tier-btn spring-press rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer" style="background: var(--surface, #FFFFFF); color: var(--ink-1, #18181B); box-shadow: 0 1px 2px rgba(0,0,0,0.06);">
+                All 51
+              </button>
+              <button type="button" data-tier-btn="friendly" class="tier-btn spring-press rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer" style="color: var(--ink-2, #57534E);">
+                S-Corp Friendly ({friendlyCount})
+              </button>
+              <button type="button" data-tier-btn="moderate" class="tier-btn spring-press rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer" style="color: var(--ink-2, #57534E);">
+                Moderate Surtax ({moderateCount})
+              </button>
+              <button type="button" data-tier-btn="trap" class="tier-btn spring-press rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer" style="color: var(--ink-2, #57534E);">
+                Surtax Trap ({trapCount})
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between text-xs" style="color: var(--ink-2, #57534E);">
+            <span id="states-count-label">Showing all 51 jurisdictions</span>
+            <span class="hidden sm:inline font-mono tabular-nums">Baseline: $140k profit · $58.8k W-2 · $1.8k overhead</span>
+          </div>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-sm">
+            <thead>
+              <tr class="border-b text-[11px] uppercase tracking-wider font-semibold" style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0); color: var(--ink-2, #57534E);">
+                <th class="py-3 pl-4 pr-3 sm:pl-6">State</th>
+                <th class="py-3 px-3">Tier</th>
+                <th class="py-3 px-3">Entity Tax / Min Fee</th>
+                <th class="py-3 px-3 text-right">Break-Even</th>
+                <th class="py-3 px-3 text-right">Net at $140k</th>
+                <th class="py-3 px-3 hidden lg:table-cell">State Form</th>
+                <th class="py-3 pl-3 pr-4 sm:pr-6 text-right">Calculator</th>
+              </tr>
+            </thead>
+            <tbody id="states-table-body" class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+              {stateRows.map(({ state, res, nycRes }) => {
+                const tierLabel =
+                  state.tier === 'friendly'
+                    ? 'S-Corp Friendly'
+                    : state.tier === 'moderate'
+                      ? 'Moderate Surtax'
+                      : 'Surtax Trap';
+                const tierStyle =
+                  state.tier === 'friendly'
+                    ? 'background: rgba(21,128,61,0.1); color: var(--sage, #15803D);'
+                    : state.tier === 'moderate'
+                      ? 'background: rgba(217,119,6,0.12); color: var(--amber, #D97706);'
+                      : 'background: rgba(220,38,38,0.1); color: var(--rose, #DC2626);';
+                const netColor =
+                  res.netAnnualSavings >= 2500
+                    ? 'var(--sage, #15803D)'
+                    : res.netAnnualSavings > 0
+                      ? 'var(--amber, #D97706)'
+                      : 'var(--rose, #DC2626)';
+                const searchBlob = `${state.name} ${state.code} ${state.scorpForm} ${state.tier}`.toLowerCase();
+
+                return (
+                  <tr
+                    data-state-row
+                    data-tier={state.tier}
+                    data-search={searchBlob}
+                    class="transition hover:bg-black/[0.02]"
+                    style="border-color: var(--divider, #E7E5E0);"
+                  >
+                    <td class="py-3.5 pl-4 pr-3 sm:pl-6 whitespace-nowrap">
+                      <a href={`/states/${state.slug}/`} class="group inline-flex items-center gap-2 font-semibold" style="color: var(--ink-1, #18181B);">
+                        <span class="font-mono text-[11px] font-bold px-1.5 py-0.5 rounded" style="background: var(--bg-well, #F2F0EB); color: var(--ink-2, #57534E);">
+                          {state.code}
+                        </span>
+                        <span class="group-hover:underline">{state.name}</span>
+                      </a>
+                      {state.separateStateElection && (
+                        <div class="mt-0.5 text-[11px] font-medium" style="color: var(--rose, #DC2626);">
+                          Separate CT-6 Election
+                        </div>
+                      )}
+                    </td>
+
+                    <td class="py-3.5 px-3 whitespace-nowrap">
+                      <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold" style={tierStyle}>
+                        {tierLabel}
+                      </span>
+                    </td>
+
+                    <td class="py-3.5 px-3 font-mono text-xs tabular-nums whitespace-nowrap" style="color: var(--ink-1, #18181B);">
+                      <div>{formatEntityTax(state.scorpEntityTaxRate, state.scorpMinTax)}</div>
+                      {state.code === 'NY' && (
+                        <div class="text-[11px] font-sans font-medium" style="color: var(--rose, #DC2626);">
+                          NYC: +8.85% GCT
+                        </div>
+                      )}
+                    </td>
+
+                    <td class="py-3.5 px-3 text-right font-mono text-xs font-semibold tabular-nums whitespace-nowrap" style="color: var(--ink-1, #18181B);">
+                      {fmtUsd(state.breakEvenProfit)}
+                    </td>
+
+                    <td class="py-3.5 px-3 text-right font-mono text-xs font-bold tabular-nums whitespace-nowrap" style={`color: ${netColor};`}>
+                      <div>{res.netAnnualSavings > 0 ? '+' : ''}{fmtUsd(res.netAnnualSavings)}/yr</div>
+                      {nycRes && (
+                        <div class="text-[11px] font-semibold" style="color: var(--rose, #DC2626);">
+                          NYC: {fmtUsd(nycRes.netAnnualSavings)}/yr
+                        </div>
+                      )}
+                    </td>
+
+                    <td class="py-3.5 px-3 text-xs hidden lg:table-cell max-w-xs truncate" style="color: var(--ink-2, #57534E);" title={state.scorpForm}>
+                      {state.scorpForm}
+                    </td>
+
+                    <td class="py-3.5 pl-3 pr-4 sm:pr-6 text-right whitespace-nowrap">
+                      <a
+                        href={`/states/${state.slug}/`}
+                        class="inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold transition"
+                        style="background: rgba(37,99,235,0.08); color: var(--cobalt, #2563EB);"
+                      >
+                        Details →
+                      </a>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <div id="states-empty-msg" class="hidden p-8 text-center text-sm" style="color: var(--ink-2, #57534E);">
+          No matching state found. Try clearing your search or switching back to "All 51".
+        </div>
+      </section>
+
+      <!-- Contextual Partner Recommendation -->
+      <section data-track-sec="states_partners" class="space-y-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-lg font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+            Solo S-Corp Payroll & Back-Office Partners
+          </h2>
+          <span class="text-[11px]" style="color: var(--ink-2, #57534E);">
+            Disclosure: ScorpSplit may earn a referral fee from partner links at zero extra cost to you.
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {partners.map((partner) => (
+            <div class="rounded-2xl p-5 border flex flex-col justify-between gap-4" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full" style="background: rgba(37,99,235,0.08); color: var(--cobalt, #2563EB);">
+                    {partner.badge}
+                  </span>
+                  <span class="font-mono text-xs font-semibold tabular-nums" style="color: var(--ink-2, #57534E);">
+                    {partner.priceHint}
+                  </span>
+                </div>
+                <h3 class="mt-2.5 text-base font-bold" style="color: var(--ink-1, #18181B);">
+                  {partner.name} — {partner.bestFor}
+                </h3>
+                <p class="mt-1.5 text-xs leading-relaxed" style="color: var(--ink-2, #57534E);">
+                  {partner.desc}
+                </p>
+              </div>
+              <div>
+                <a
+                  href={`/api/go?p=${partner.slug}&pos=states_index`}
+                  target="_blank"
+                  rel="sponsored nofollow noopener noreferrer"
+                  class="spring-press inline-flex items-center justify-center rounded-xl px-4 py-2 text-xs font-bold transition"
+                  style="background: var(--cobalt, #2563EB); color: #FFFFFF;"
+                >
+                  {partner.ctaLabel}
+                </a>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <!-- FAQs -->
+      <section data-track-sec="states_faq" class="rounded-2xl p-6 sm:p-8 border space-y-5" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+        <h2 class="text-lg sm:text-xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+          2026 State S-Corp Tax FAQ
+        </h2>
+        <div class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+          {faqs.map((f) => (
+            <div class="py-4 first:pt-0 last:pb-0">
+              <h3 class="text-sm sm:text-base font-bold" style="color: var(--ink-1, #18181B);">{f.q}</h3>
+              <p class="mt-1.5 text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2, #57534E);">{f.a}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const searchInput = document.getElementById('state-search-input') as HTMLInputElement | null;
+    const tierButtons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-tier-btn]'));
+    const rows = Array.from(document.querySelectorAll<HTMLTableRowElement>('[data-state-row]'));
+    const countLabel = document.getElementById('states-count-label');
+    const emptyMsg = document.getElementById('states-empty-msg');
+
+    let activeTier = 'all';
+
+    function applyFilter() {
+      const q = (searchInput?.value || '').trim().toLowerCase();
+      let shown = 0;
+
+      for (const row of rows) {
+        const tier = row.dataset.tier || '';
+        const blob = row.dataset.search || '';
+        const matchTier = activeTier === 'all' || tier === activeTier;
+        const matchText = !q || blob.includes(q);
+        const visible = matchTier && matchText;
+        row.style.display = visible ? '' : 'none';
+        if (visible) shown += 1;
+      }
+
+      if (countLabel) {
+        countLabel.textContent =
+          shown === rows.length
+            ? `Showing all ${rows.length} jurisdictions`
+            : `Showing ${shown} of ${rows.length} jurisdictions`;
+      }
+      if (emptyMsg) {
+        emptyMsg.classList.toggle('hidden', shown > 0);
+      }
+    }
+
+    tierButtons.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeTier = btn.dataset.tierBtn || 'all';
+        tierButtons.forEach((b) => {
+          const isActive = b === btn;
+          b.style.background = isActive ? 'var(--surface, #FFFFFF)' : 'transparent';
+          b.style.color = isActive ? 'var(--ink-1, #18181B)' : 'var(--ink-2, #57534E)';
+          b.style.boxShadow = isActive ? '0 1px 2px rgba(0,0,0,0.06)' : 'none';
+        });
+        applyFilter();
+      });
+    });
+
+    searchInput?.addEventListener('input', applyFilter);
+  </script>
+</BaseLayout>

@@ -1,0 +1,330 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE } from '../config/site';
+import { ALL_SCORP_STATES } from '../data/scorp-tax';
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE.url}/` },
+    { '@type': 'ListItem', position: 2, name: 'Embed Calculator', item: `${SITE.url}/embed/` },
+  ],
+};
+
+const widgetLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name: 'ScorpSplit Embeddable 2026 S-Corp Calculator Widget',
+  url: `${SITE.url}/embed/`,
+  applicationCategory: 'FinanceApplication',
+  operatingSystem: 'Any (Embeddable Iframe)',
+  isAccessibleForFree: true,
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  description: 'Free embeddable 2026 S-Corp vs LLC tax savings calculator widget with URL query presets for profit, W-2 salary, 51 states, NYC GCT, filing status, and overhead.',
+};
+
+const embedFaqs = [
+  {
+    q: 'Is the ScorpSplit 2026 embed widget free for CPA firms and tax blogs?',
+    a: 'Yes. Any accounting firm, bookkeeping practice, financial publisher, or newsletter can embed the live calculator at $0/mo with zero API keys, zero usage caps, and automatic 2026 IRS threshold updates ($184,500 Social Security cap and 51-state entity tax schedules).',
+  },
+  {
+    q: 'Does embed mode track my clients or inject third-party display ads?',
+    a: 'No. Appending ?embed=1 strips navigation chrome, marketing sections, and ad slots automatically. Every FICA, QBI, and state surtax calculation executes 100% locally in your visitor’s browser so client profit numbers never leave their device.',
+  },
+];
+
+const faqLd = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: embedFaqs.map((f) => ({
+    '@type': 'Question',
+    name: f.q,
+    acceptedAnswer: { '@type': 'Answer', text: f.a },
+  })),
+};
+
+const defaultEmbedUrl = `${SITE.url}/?embed=1&p=140000&w=58800&st=TX`;
+const defaultSnippet = `<iframe src="${defaultEmbedUrl}" title="2026 S-Corp Tax Savings Calculator" width="100%" height="840" style="border:0;border-radius:18px;background:#FAF9F6;box-shadow:0 4px 20px rgba(24,24,27,0.06);" loading="lazy"></iframe>\n<p style="font-size:12px;color:#57534E;margin-top:8px;">Powered by <a href="https://scorpsplit.com/" target="_blank" rel="noopener">ScorpSplit 2026 S-Corp Calculator</a></p>`;
+
+const URL_PARAMS = [
+  { param: 'embed', values: '1', defaultVal: 'Required', effect: 'Activates clean widget mode: strips site header, footer, promo bands, and mobile sticky bar.' },
+  { param: 'p', values: '40000 – 500000', defaultVal: '140000', effect: 'Preloads net annual Schedule C business profit in USD before owner W-2 payroll.' },
+  { param: 'w', values: '8000 – 450000', defaultVal: '58800', effect: 'Sets initial reasonable W-2 officer salary (42% of $140,000 = $58,800 -> +$6,377/yr in TX).' },
+  { param: 'st', values: '2-letter code (TX, CA, NY, DC...)', defaultVal: 'TX', effect: 'Selects any of the 51 US jurisdictions and applies its statutory S-Corp surtax (e.g., CA 1.5%, DC 8.25%, TN 6.5%).' },
+  { param: 'nyc', values: '0 or 1', defaultVal: '0', effect: 'When st=NY, toggles the 8.85% New York City General Corporation Tax (GCT) warning and deduction.' },
+  { param: 'fs', values: 'single | mfj', defaultVal: 'single', effect: 'Switches federal filing status for Additional Medicare ($200k/$250k) and 20% QBI ($197.3k/$394.6k) caps.' },
+  { param: 'oh', values: '0 – 12000', defaultVal: '1800', effect: 'Overrides annual solo W-2 payroll software plus Form 1120-S CPA overhead (also accepts legacy ov alias).' },
+];
+---
+
+<BaseLayout
+  title="Embed Free 2026 S-Corp Calculator Widget | ScorpSplit"
+  description="Embed the free 2026 S-Corp tax savings and reasonable salary calculator on your CPA website, bookkeeping blog, or client portal with one iframe snippet."
+  jsonLd={[breadcrumbLd, widgetLd, faqLd]}
+>
+  <section class="mx-auto max-w-6xl px-4 py-8 sm:px-6 space-y-8" data-track-sec="embed_builder">
+    <div class="max-w-3xl space-y-2">
+      <span class="mono text-xs font-bold px-2.5 py-1 rounded-md" style="background: var(--cobalt-soft); color: var(--cobalt);">
+        Free CPA &amp; Publisher Widget
+      </span>
+      <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight" style="color: var(--ink-1);">
+        Embed the 2026 S-Corp Calculator on Your Site
+      </h1>
+      <p class="text-sm sm:text-base leading-relaxed" style="color: var(--ink-2);">
+        Add our interactive 2026 LLC vs. S-Corp FICA &amp; state surtax simulator to your CPA firm page, tax newsletter, or small-business blog. Zero API keys, zero ads inside embed mode, and automatic 2026 IRS updates.
+      </p>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+      <!-- Customizer Controls -->
+      <div class="lg:col-span-5 sheet space-y-4">
+        <h2 class="text-base font-bold" style="color: var(--ink-1);">Customize Default Parameters</h2>
+
+        <div class="space-y-1.5">
+          <label for="embState" class="block text-xs font-bold" style="color: var(--ink-1);">Default State (51 Jurisdictions)</label>
+          <select id="embState" name="embed_state" class="tactile-select">
+            {ALL_SCORP_STATES.map((st) => (
+              <option value={st.code} selected={st.code === 'TX'}>
+                {st.name} ({st.code})
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div id="embNycWrap" hidden class="flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5" style="background: var(--amber-soft);">
+          <label for="embNyc" class="text-xs font-semibold" style="color: var(--ink-1);">Enable NYC 8.85% GCT default</label>
+          <input id="embNyc" name="embed_nyc" type="checkbox" class="h-4 w-4 accent-amber-600 cursor-pointer" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div class="space-y-1.5">
+            <label for="embProfit" class="block text-xs font-bold" style="color: var(--ink-1);">Default Profit ($)</label>
+            <input id="embProfit" name="embed_profit" type="number" min="40000" max="500000" step="5000" value="140000" class="tactile-input mono" />
+          </div>
+          <div class="space-y-1.5">
+            <label for="embSalary" class="block text-xs font-bold" style="color: var(--ink-1);">Default W-2 ($)</label>
+            <input id="embSalary" name="embed_salary" type="number" min="10000" max="400000" step="100" value="58800" class="tactile-input mono" />
+          </div>
+        </div>
+
+        <div class="space-y-1.5">
+          <label for="embHeight" class="block text-xs font-bold" style="color: var(--ink-1);">Widget Height (px)</label>
+          <select id="embHeight" name="embed_height" class="tactile-select mono">
+            <option value="780">780px (Compact)</option>
+            <option value="840" selected>840px (Recommended)</option>
+            <option value="940">940px (Tall / Mobile-Friendly)</option>
+          </select>
+        </div>
+
+        <div class="pt-3 border-t space-y-2 text-xs" style="border-color: var(--divider); color: var(--ink-2);">
+          <div class="font-bold" style="color: var(--ink-1);">What stays clean in embed mode (`?embed=1`):</div>
+          <ul class="space-y-1 list-disc pl-4">
+            <li>Navigation header, footer, and extra landing sections are hidden automatically.</li>
+            <li>All 3 interactive tabs (Split Calculator, Q1–Q4 Schedule, State Surtaxes) work inline.</li>
+            <li>Zero cookies or user data leave the visitor’s browser.</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- Copyable HTML Snippet -->
+      <div class="lg:col-span-7 sheet space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-base font-bold" style="color: var(--ink-1);">Copyable HTML Embed Code</h2>
+            <p class="text-xs" style="color: var(--ink-3);">Paste directly into WordPress Custom HTML, Webflow, Squarespace, Ghost, or Notion.</p>
+          </div>
+          <button type="button" id="copyEmbedCodeBtn" class="btn-primary px-4 py-2 text-xs">
+            Copy Iframe Snippet
+          </button>
+        </div>
+
+        <label for="embedCodeBox" class="sr-only">HTML iframe embed code</label>
+        <textarea
+          id="embedCodeBox"
+          name="embed_snippet"
+          rows="6"
+          readonly
+          class="tactile-input mono text-xs leading-relaxed resize-none"
+          style="background: var(--bg-well); color: var(--ink-1);"
+        >{defaultSnippet}</textarea>
+
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs" style="color: var(--ink-3);">
+          <span>Direct Embed URL: <a id="directEmbedLink" href="/?embed=1&p=140000&w=58800&st=TX" target="_blank" class="mono font-semibold underline" style="color: var(--cobalt);">/?embed=1&amp;p=140000&amp;w=58800&amp;st=TX</a></span>
+          <span id="copyEmbedStatus" class="font-bold" style="color: var(--sage);"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- URL Parameters Reference Table -->
+    <div class="sheet p-0 overflow-hidden" data-track-sec="embed_params_table">
+      <div class="p-5 sm:p-6 border-b space-y-1" style="border-color: var(--divider);">
+        <h2 class="text-lg font-extrabold tracking-tight" style="color: var(--ink-1);">
+          URL Parameters Reference (Pre-Configure Any State or Client Profile)
+        </h2>
+        <p class="text-xs sm:text-sm" style="color: var(--ink-2);">
+          Append any combination of query parameters below to <code>https://scorpsplit.com/?embed=1</code> to pre-populate client scenarios for your local state practice or tax article.
+        </p>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse text-xs sm:text-[13px]">
+          <thead>
+            <tr class="border-b text-[11px] uppercase tracking-wider" style="background: rgba(242, 240, 235, 0.65); border-color: var(--divider); color: var(--ink-3);">
+              <th class="py-3 pl-5 pr-3 font-bold">Parameter</th>
+              <th class="py-3 px-3 font-bold">Accepted Values</th>
+              <th class="py-3 px-3 font-bold">Default</th>
+              <th class="py-3 pl-3 pr-5 font-bold">Behavior in 2026 Widget</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="--tw-divide-color: var(--divider);">
+            {URL_PARAMS.map((row) => (
+              <tr>
+                <td class="py-3 pl-5 pr-3 font-bold"><code class="mono px-1.5 py-0.5 rounded" style="background: var(--bg-well); color: var(--cobalt);">{row.param}</code></td>
+                <td class="py-3 px-3 mono text-xs" style="color: var(--ink-2);">{row.values}</td>
+                <td class="py-3 px-3 mono font-semibold whitespace-nowrap" style="color: var(--ink-1);">{row.defaultVal}</td>
+                <td class="py-3 pl-3 pr-5 leading-relaxed" style="color: var(--ink-2);">{row.effect}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Publisher Integration Checklist + Contextual Hub Links -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start" data-track-sec="embed_checklist">
+      <div class="lg:col-span-7 sheet space-y-3.5">
+        <h2 class="text-lg font-extrabold tracking-tight" style="color: var(--ink-1);">
+          Publisher Integration Checklist (WordPress, Webflow &amp; Ghost)
+        </h2>
+        <p class="text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2);">
+          Every embedded calculator inherits the 2026 IRS parameters ($184,500 OASDI wage cap, 15.3% SE tax, 20% Section 199A QBI drag, and 51-state surtaxes) automatically whenever tax thresholds update. Follow these platform tips for clean responsive rendering:
+        </p>
+        <ul class="space-y-2.5 text-xs sm:text-[13px] leading-relaxed" style="color: var(--ink-2);">
+          <li class="stat-well p-3.5">
+            <strong class="block text-sm mb-0.5" style="color: var(--ink-1);">WordPress (Gutenberg / Elementor / Divi)</strong>
+            Insert a native <code>Custom HTML</code> block, paste the snippet above, and set container max-width to at least 760px (or 100% column width) so the two-column Split Calculator displays side by side on desktop.
+          </li>
+          <li class="stat-well p-3.5">
+            <strong class="block text-sm mb-0.5" style="color: var(--ink-1);">Webflow &amp; Squarespace Firm Sites</strong>
+            Drop a <code>Code Embed</code> element inside a standard section container, keep <code>loading="lazy"</code> enabled for fast Core Web Vitals (LCP), and use <code>height="940"</code> if your theme uses narrow 680px blog columns.
+          </li>
+          <li class="stat-well p-3.5">
+            <strong class="block text-sm mb-0.5" style="color: var(--ink-1);">Ghost, Substack &amp; Notion Client Portals</strong>
+            Paste the snippet into a Ghost HTML card or embed the Direct Embed URL (<code>/?embed=1&amp;st=CA&amp;p=160000&amp;w=67200</code>) into a Notion <code>/embed</code> block; for email newsletters like Substack, link directly to your state-preset calculator URL.
+          </li>
+        </ul>
+      </div>
+
+      <div class="lg:col-span-5 sheet space-y-4">
+        <h2 class="text-lg font-extrabold tracking-tight" style="color: var(--ink-1);">
+          Explore Full 2026 Reference Tools
+        </h2>
+        <p class="text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2);">
+          Need state-specific filing forms, BLS reasonable salary evidence, or full-screen simulations before embedding? Jump straight into our core datasets:
+        </p>
+        <div class="space-y-2.5">
+          <a href="/#calculator" class="btn-primary w-full justify-between px-4 py-2.5 text-xs">
+            <span>Open Full 2026 Split Calculator</span>
+            <span>→</span>
+          </a>
+          <a href="/states/" class="btn-secondary w-full justify-between px-4 py-2.5 text-xs">
+            <span>Compare All 51 State S-Corp Surtaxes</span>
+            <span>→</span>
+          </a>
+          <a href="/salary/" class="btn-secondary w-full justify-between px-4 py-2.5 text-xs">
+            <span>12 BLS Reasonable W-2 Salary Benchmarks</span>
+            <span>→</span>
+          </a>
+          <a href="/tax-guides/" class="btn-secondary w-full justify-between px-4 py-2.5 text-xs">
+            <span>Read 2026 IRS Form 2553 &amp; QBI Guides</span>
+            <span>→</span>
+          </a>
+        </div>
+        <div class="pt-3 border-t space-y-2.5" style="border-color: var(--divider);">
+          {embedFaqs.map((faq) => (
+            <div>
+              <h3 class="text-xs font-bold" style="color: var(--ink-1);">{faq.q}</h3>
+              <p class="mt-1 text-xs leading-relaxed" style="color: var(--ink-2);">{faq.a}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Embed Preview -->
+    <div class="space-y-3" data-track-sec="embed_preview">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-bold" style="color: var(--ink-1);">Live Widget Preview (`?embed=1`)</h2>
+        <span class="mono text-xs" style="color: var(--ink-3);">Updates as you customize above</span>
+      </div>
+      <div class="sheet p-2 overflow-hidden">
+        <iframe
+          id="embedPreviewFrame"
+          src="/?embed=1&p=140000&w=58800&st=TX"
+          title="ScorpSplit Live Embed Preview"
+          width="100%"
+          height="840"
+          style="border:0;border-radius:18px;background:#FAF9F6;"
+          loading="lazy"
+        ></iframe>
+      </div>
+    </div>
+  </section>
+
+  <script is:inline>
+    (function () {
+      var stEl = document.getElementById('embState');
+      var nycWrap = document.getElementById('embNycWrap');
+      var nycEl = document.getElementById('embNyc');
+      var pEl = document.getElementById('embProfit');
+      var wEl = document.getElementById('embSalary');
+      var hEl = document.getElementById('embHeight');
+      var codeBox = document.getElementById('embedCodeBox');
+      var directLink = document.getElementById('directEmbedLink');
+      var frame = document.getElementById('embedPreviewFrame');
+      var copyBtn = document.getElementById('copyEmbedCodeBtn');
+      var statusEl = document.getElementById('copyEmbedStatus');
+
+      function rebuild() {
+        var st = (stEl && stEl.value) || 'TX';
+        if (nycWrap) nycWrap.hidden = st !== 'NY';
+        var nyc = st === 'NY' && nycEl && nycEl.checked;
+        var p = Math.max(40000, Math.min(500000, Number((pEl && pEl.value) || 140000)));
+        var w = Math.max(8000, Math.min(p, Number((wEl && wEl.value) || 58800)));
+        var h = Number((hEl && hEl.value) || 840);
+
+        var qs = '?embed=1&p=' + Math.round(p) + '&w=' + Math.round(w) + '&st=' + encodeURIComponent(st) + (nyc ? '&nyc=1' : '');
+        var prodUrl = 'https://scorpsplit.com/' + qs;
+        var snippet =
+          '<iframe src="' + prodUrl + '" title="2026 S-Corp Tax Savings Calculator" width="100%" height="' + h + '" style="border:0;border-radius:18px;background:#FAF9F6;box-shadow:0 4px 20px rgba(24,24,27,0.06);" loading="lazy"></iframe>\n' +
+          '<p style="font-size:12px;color:#57534E;margin-top:8px;">Powered by <a href="https://scorpsplit.com/" target="_blank" rel="noopener">ScorpSplit 2026 S-Corp Calculator</a></p>';
+
+        if (codeBox) codeBox.value = snippet;
+        if (directLink) {
+          directLink.href = '/' + qs;
+          directLink.textContent = '/' + qs;
+        }
+        if (frame) {
+          frame.src = '/' + qs;
+          frame.height = String(h);
+        }
+      }
+
+      [stEl, nycEl, pEl, wEl, hEl].forEach(function (el) {
+        if (el) el.addEventListener('change', rebuild);
+      });
+
+      if (copyBtn) {
+        copyBtn.addEventListener('click', function () {
+          if (codeBox && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(codeBox.value).then(function () {
+              if (statusEl) statusEl.textContent = 'Copied embed HTML!';
+              setTimeout(function () { if (statusEl) statusEl.textContent = ''; }, 2400);
+            });
+          }
+        });
+      }
+    })();
+  </script>
+</BaseLayout>

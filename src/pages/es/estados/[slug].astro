@@ -1,0 +1,762 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { SITE } from '../../../config/site';
+import {
+  ALL_SCORP_STATES,
+  DATA_AUDIT_DATE,
+  IRS_2026,
+  SCORP_PARTNERS,
+  SCORP_STATES,
+  calculateScorpSplit,
+  fmtUsd,
+  type ScorpStateSpec,
+} from '../../../data/scorp-tax';
+import {
+  ES_PARTNER_META,
+  buildHreflang,
+  getEsAuditRiskCopy,
+  getEsStateFaqs,
+  getEsStateIntro,
+  getEsStateWhoShouldSkip,
+  getEsTierMeta,
+  getEsVerdictCopy,
+  getSample140k,
+  localizePersonalTaxEs,
+  localizeScorpFormEs,
+} from '../../../lib/i18n-es';
+
+export function getStaticPaths() {
+  return ALL_SCORP_STATES.map((state) => ({
+    params: { slug: state.slug },
+    props: { state },
+  }));
+}
+
+interface Props {
+  state: ScorpStateSpec;
+}
+
+const { state } = Astro.props;
+
+const sample140k = getSample140k(state.code);
+const tierMeta = getEsTierMeta(state.tier);
+const verdictMeta = getEsVerdictCopy(sample140k.verdict);
+const riskMeta = getEsAuditRiskCopy(sample140k.auditRisk);
+const stateIntro = getEsStateIntro(state, sample140k);
+const whoShouldSkip = getEsStateWhoShouldSkip(state);
+const stateFaqs = getEsStateFaqs(state, sample140k);
+
+// Strictly <= 60 chars across all 51 Spanish state names (includes ScorpSplit so BaseLayout appends nothing)
+const fullEsTitle = `S-Corp en ${state.esName} 2026: Ahorro y Reglas | ScorpSplit`;
+const pageTitle =
+  fullEsTitle.length <= 60
+    ? fullEsTitle
+    : `S-Corp ${state.esName} 2026: Ahorro | ScorpSplit`;
+
+// Strictly <= 156 chars for all 51 states
+const rawDesc = `Calcula si conviene S-Corp en ${state.esName} en 2026: equilibrio ${fmtUsd(state.breakEvenProfit)}, ahorro neto a $140k (${fmtUsd(sample140k.netAnnualSavings)}/año) y reglas estatales.`;
+const pageDesc = rawDesc.length <= 156 ? rawDesc : rawDesc.slice(0, 155).replace(/\s+\S*$/, '') + '.';
+
+const hreflangLinks = buildHreflang(`/states/${state.slug}/`, `/es/estados/${state.slug}/`);
+
+const PROFIT_TIERS = [80000, 110000, 140000, 200000, 300000] as const;
+const tierRows = PROFIT_TIERS.map((profit) => {
+  const sal = Math.round((profit * 0.42) / 500) * 500;
+  return calculateScorpSplit({
+    netProfit: profit,
+    w2Salary: sal,
+    stateCode: state.code,
+    filingStatus: 'single',
+    annualOverhead: IRS_2026.defaultComplianceOverhead,
+    includeQbiImpact: true,
+    nycResident: false,
+  });
+});
+
+// Pick 6 deterministic peer states (major Hispanic-market hubs + neighbors) excluding current state
+const PEER_POOL = ['TX', 'FL', 'CA', 'NY', 'IL', 'WA', 'CO', 'NJ', 'AZ', 'GA', 'NV', 'TN', 'DC'];
+const peerStates = PEER_POOL.filter((c) => c !== state.code)
+  .slice(0, 6)
+  .map((c) => SCORP_STATES[c]);
+
+const stateTaxHeadline =
+  state.scorpEntityTaxRate > 0
+    ? `${(state.scorpEntityTaxRate * 100).toFixed(2).replace(/\.00$/, '')}%${state.scorpMinTax > 0 ? ` (mín. ${fmtUsd(state.scorpMinTax)}/año)` : ''}`
+    : state.scorpMinTax > 0
+      ? `${fmtUsd(state.scorpMinTax)}/año mínimo`
+      : '$0 impuesto estatal S-Corp';
+
+const featuredPartners = SCORP_PARTNERS.filter((p) => p.slug === 'gusto' || p.slug === 'collective' || p.slug === 'mercury');
+
+const webAppSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name: `Calculadora S-Corp en ${state.esName} 2026 — ScorpSplit`,
+  url: `${SITE.url}/es/estados/${state.slug}/`,
+  inLanguage: 'es',
+  applicationCategory: 'FinanceApplication',
+  operatingSystem: 'Any',
+  offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+  description: pageDesc,
+};
+
+const breadcrumbSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'ScorpSplit', item: `${SITE.url}/` },
+    { '@type': 'ListItem', position: 2, name: 'Español', item: `${SITE.url}/es/` },
+    { '@type': 'ListItem', position: 3, name: '51 Estados', item: `${SITE.url}/es/estados/` },
+    { '@type': 'ListItem', position: 4, name: state.esName, item: `${SITE.url}/es/estados/${state.slug}/` },
+  ],
+};
+
+const faqSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: stateFaqs.map((f) => ({
+    '@type': 'Question',
+    name: f.q,
+    acceptedAnswer: { '@type': 'Answer', text: f.a },
+  })),
+};
+
+const stateClientConfig = {
+  code: state.code,
+  esName: state.esName,
+  rate: state.scorpEntityTaxRate,
+  minTax: state.scorpMinTax,
+  breakEven: state.breakEvenProfit,
+};
+---
+
+<BaseLayout
+  lang="es"
+  title={pageTitle}
+  description={pageDesc}
+  hreflangLinks={hreflangLinks}
+  hideNextSteps={true}
+  pageType="es-state-detail"
+  jsonLd={[webAppSchema, breadcrumbSchema, faqSchema]}
+>
+  <div class="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-8 space-y-8">
+    <!-- Breadcrumb & Language Bar -->
+    <nav
+      aria-label="Ruta de navegación"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs sm:text-sm"
+      style="background:var(--surface);border-color:var(--border)"
+    >
+      <div class="flex flex-wrap items-center gap-2 font-semibold">
+        <a href="/es/" class="hover:opacity-80" style="color:var(--muted)">Calculadora ES</a>
+        <span style="color:var(--muted)">/</span>
+        <a href="/es/estados/" class="hover:opacity-80" style="color:var(--muted)">51 Estados</a>
+        <span style="color:var(--muted)">/</span>
+        <span style="color:var(--accent)">{state.esName} ({state.code})</span>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="hidden sm:inline font-mono text-[11px]" style="color:var(--muted)">IRS {DATA_AUDIT_DATE}</span>
+        <a
+          href={`/states/${state.slug}/`}
+          hreflang="en"
+          class="rounded-full border px-3 py-1 text-xs font-semibold hover:opacity-80"
+          style="border-color:var(--border);color:var(--ink)"
+        >
+          English ({state.name})
+        </a>
+      </div>
+    </nav>
+
+    <!-- Hero Title & State Verdict Intro -->
+    <header class="space-y-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <span
+          class="inline-flex items-center rounded-full px-3 py-1 text-xs font-bold"
+          style={`background:${tierMeta.bg};color:${tierMeta.color}`}
+        >
+          {tierMeta.label}
+        </span>
+        <span class="font-mono text-xs font-semibold" style="color:var(--muted)">
+          Punto de equilibrio 2026: {fmtUsd(state.breakEvenProfit)}/año
+        </span>
+      </div>
+      <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight" style="color:var(--ink)">
+        S-Corp en {state.esName} (2026): Calculadora de Ahorro y Reglas Estatales
+      </h1>
+      <p class="max-w-4xl text-sm sm:text-base leading-relaxed" style="color:var(--muted)">
+        {stateIntro}
+      </p>
+    </header>
+
+    <!-- Preloaded Interactive State Simulator -->
+    <section
+      id="simulador-estado"
+      data-track-sec={`es_state_calc_${state.code.toLowerCase()}`}
+      class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
+    >
+      <div
+        class="lg:col-span-7 rounded-2xl border p-5 sm:p-6 space-y-5"
+        style="background:var(--surface);border-color:var(--border)"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-base sm:text-lg font-extrabold" style="color:var(--ink)">
+            Simulador Interactivo LLC vs S-Corp en {state.esName}
+          </h2>
+          <span class="font-mono text-xs font-bold px-2.5 py-1 rounded-lg" style="background:var(--bg);color:var(--accent)">
+            {state.code} · 2026
+          </span>
+        </div>
+
+        <!-- Profit Slider -->
+        <div class="space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label for="st-profit-num" class="text-sm font-bold" style="color:var(--ink)">
+              Ganancia neta anual en {state.esName}
+            </label>
+            <div class="flex items-center rounded-xl border px-3 py-1.5" style="background:var(--bg);border-color:var(--border)">
+              <span class="font-mono text-sm font-bold mr-1" style="color:var(--muted)">$</span>
+              <input
+                id="st-profit-num"
+                name="state_net_profit"
+                type="number"
+                min="30000"
+                max="1000000"
+                step="1000"
+                value="140000"
+                class="w-24 bg-transparent font-mono text-sm font-bold text-right focus:outline-none"
+                style="color:var(--ink)"
+              />
+            </div>
+          </div>
+          <input
+            id="st-profit-range"
+            name="state_net_profit_slider"
+            type="range"
+            min="40000"
+            max="500000"
+            step="2500"
+            value="140000"
+            aria-label="Deslizador de ganancia neta"
+            class="w-full accent-blue-600 cursor-pointer"
+          />
+        </div>
+
+        <!-- W-2 Salary Slider -->
+        <div class="space-y-2 pt-2 border-t" style="border-color:var(--border)">
+          <div class="flex items-center justify-between gap-2">
+            <label for="st-salary-num" class="text-sm font-bold" style="color:var(--ink)">
+              Salario razonable W-2 (<span id="st-salary-pct" class="font-mono" style="color:var(--accent)">42%</span>)
+            </label>
+            <div class="flex items-center rounded-xl border px-3 py-1.5" style="background:var(--bg);border-color:var(--border)">
+              <span class="font-mono text-sm font-bold mr-1" style="color:var(--muted)">$</span>
+              <input
+                id="st-salary-num"
+                name="state_w2_salary"
+                type="number"
+                min="0"
+                max="1000000"
+                step="1000"
+                value="58800"
+                class="w-24 bg-transparent font-mono text-sm font-bold text-right focus:outline-none"
+                style="color:var(--ink)"
+              />
+            </div>
+          </div>
+          <input
+            id="st-salary-range"
+            name="state_w2_salary_slider"
+            type="range"
+            min="20000"
+            max="250000"
+            step="1000"
+            value="58800"
+            aria-label="Deslizador de salario W-2"
+            class="w-full accent-blue-600 cursor-pointer"
+          />
+        </div>
+
+        <!-- Toggles -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t" style="border-color:var(--border)">
+          <div class="space-y-1.5">
+            <span class="block text-xs font-bold uppercase tracking-wide" style="color:var(--muted)">Estado civil</span>
+            <div class="grid grid-cols-2 gap-1.5 rounded-xl border p-1" style="background:var(--bg);border-color:var(--border)">
+              <button
+                type="button"
+                data-status="single"
+                class="st-status-btn spring-press rounded-lg py-1.5 text-xs font-bold"
+                style="background:var(--accent);color:var(--accent-ink)"
+              >
+                Soltero
+              </button>
+              <button
+                type="button"
+                data-status="mfj"
+                class="st-status-btn spring-press rounded-lg py-1.5 text-xs font-bold"
+                style="color:var(--muted)"
+              >
+                Casado
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-2 flex flex-col justify-center">
+            <label class="flex items-center gap-2 text-xs font-semibold cursor-pointer" style="color:var(--ink)">
+              <input id="st-qbi-toggle" name="state_qbi" type="checkbox" checked class="h-4 w-4 rounded accent-blue-600" />
+              Incluir efecto deducción QBI (20%)
+            </label>
+            {state.code === 'NY' && (
+              <label
+                class="flex items-start gap-2 rounded-lg border p-2 text-xs font-semibold cursor-pointer"
+                style="background:rgba(185,28,28,0.06);border-color:rgba(185,28,28,0.28);color:#991B1B"
+              >
+                <input id="st-nyc-toggle" name="state_nyc" type="checkbox" class="mt-0.5 h-4 w-4 rounded accent-red-600" />
+                <span>Opero dentro de NYC (aplica 8.85% GCT)</span>
+              </label>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <!-- Right: Live State KPI Output -->
+      <div
+        class="lg:col-span-5 rounded-2xl border p-5 sm:p-6 space-y-4"
+        style="background:var(--surface);border-color:var(--border)"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span
+            id="st-verdict-badge"
+            class="rounded-full px-3 py-1 text-xs font-bold"
+            style={`background:${verdictMeta.bg};color:${verdictMeta.color}`}
+          >
+            {verdictMeta.badge}
+          </span>
+          <span
+            id="st-risk-pill"
+            class="rounded-full px-3 py-1 text-xs font-bold"
+            style={`background:${riskMeta.bg};color:${riskMeta.color}`}
+          >
+            {riskMeta.label}
+          </span>
+        </div>
+
+        <div>
+          <div class="text-xs font-semibold uppercase tracking-wide" style="color:var(--muted)">
+            Ahorro Neto Anual en {state.esName}
+          </div>
+          <div
+            id="st-net-savings"
+            class="font-mono text-4xl font-extrabold tracking-tight"
+            style={`color:${sample140k.netAnnualSavings >= 0 ? '#15803D' : '#B91C1C'}`}
+          >
+            {fmtUsd(sample140k.netAnnualSavings)}
+          </div>
+          <div class="mt-1 text-xs" style="color:var(--muted)">
+            En 5 años: <strong id="st-five-year" class="font-mono" style="color:var(--accent)">{fmtUsd(sample140k.fiveYearSavings)}</strong> ·
+            Sobretasa estatal: <strong id="st-surtax" class="font-mono" style="color:var(--ink)">{fmtUsd(sample140k.stateScorpSurtax)}</strong>
+          </div>
+        </div>
+
+        <dl class="grid grid-cols-2 gap-2.5 text-xs pt-2 border-t" style="border-color:var(--border)">
+          <div class="rounded-xl border p-2.5" style="background:var(--bg);border-color:var(--border)">
+            <dt style="color:var(--muted)">Impuesto SE (LLC)</dt>
+            <dd id="st-llc-se" class="font-mono text-sm font-bold" style="color:var(--ink)">{fmtUsd(sample140k.solePropSeTax)}</dd>
+          </div>
+          <div class="rounded-xl border p-2.5" style="background:var(--bg);border-color:var(--border)">
+            <dt style="color:var(--muted)">Nómina S-Corp</dt>
+            <dd id="st-scorp-pay" class="font-mono text-sm font-bold" style="color:#15803D">{fmtUsd(sample140k.scorpTotalPayrollTax)}</dd>
+          </div>
+          <div class="rounded-xl border p-2.5" style="background:var(--bg);border-color:var(--border)">
+            <dt style="color:var(--muted)">Distribuciones K-1</dt>
+            <dd id="st-dist" class="font-mono text-sm font-bold" style="color:var(--ink)">{fmtUsd(sample140k.distributions)}</dd>
+          </div>
+          <div class="rounded-xl border p-2.5" style="background:var(--bg);border-color:var(--border)">
+            <dt style="color:var(--muted)">Ajuste QBI (20%)</dt>
+            <dd id="st-qbi-drag" class="font-mono text-sm font-bold" style="color:#B45309">-{fmtUsd(sample140k.qbiTaxDrag)}</dd>
+          </div>
+        </dl>
+
+        <a
+          href={`/api/go?p=gusto&pos=es_state_${state.code.toLowerCase()}`}
+          target="_blank"
+          rel="sponsored nofollow noopener noreferrer"
+          class="ui-btn-primary spring-press block text-center rounded-xl px-4 py-2.5 text-xs font-bold"
+        >
+          Configurar Nómina W-2 en {state.esName} con Gusto →
+        </a>
+      </div>
+    </section>
+
+    <!-- 5-Tier Profit Savings Table -->
+    <section data-track-sec="es_state_tiers" class="space-y-3.5">
+      <div class="space-y-1">
+        <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight" style="color:var(--ink)">
+          Tabla de Ahorro S-Corp en {state.esName} por Nivel de Ganancia ($80k – $300k)
+        </h2>
+        <p class="text-sm" style="color:var(--muted)">
+          Escenarios calculados en 2026 para declarante soltero con salario W-2 razonable del 42%, deducción QBI del 20%
+          activada y $1,800 anuales de gastos de nómina y declaración 1120-S.
+        </p>
+      </div>
+      <div class="overflow-x-auto rounded-2xl border" style="background:var(--surface);border-color:var(--border)">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr class="border-b" style="background:var(--bg);border-color:var(--border);color:var(--muted)">
+              <th class="px-4 py-3 font-bold">Ganancia Neta</th>
+              <th class="px-4 py-3 font-bold text-right">Salario W-2 (42%)</th>
+              <th class="px-4 py-3 font-bold text-right">Impuesto LLC (SE)</th>
+              <th class="px-4 py-3 font-bold text-right">Nómina S-Corp</th>
+              <th class="px-4 py-3 font-bold text-right">Sobretasa {state.code}</th>
+              <th class="px-4 py-3 font-bold text-right">Ahorro Neto Anual</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color:var(--border)">
+            {tierRows.map((row) => (
+              <tr>
+                <td class="px-4 py-3 font-mono font-bold" style="color:var(--ink)">{fmtUsd(row.netProfit)}</td>
+                <td class="px-4 py-3 text-right font-mono" style="color:var(--ink)">{fmtUsd(row.w2Salary)}</td>
+                <td class="px-4 py-3 text-right font-mono" style="color:var(--muted)">{fmtUsd(row.solePropSeTax)}</td>
+                <td class="px-4 py-3 text-right font-mono" style="color:var(--ink)">{fmtUsd(row.scorpTotalPayrollTax)}</td>
+                <td class="px-4 py-3 text-right font-mono" style="color:#B45309">{fmtUsd(row.stateScorpSurtax)}</td>
+                <td
+                  class="px-4 py-3 text-right font-mono font-extrabold"
+                  style={`color:${row.netAnnualSavings >= 2500 ? '#15803D' : row.netAnnualSavings > 0 ? '#B45309' : '#B91C1C'}`}
+                >
+                  {fmtUsd(row.netAnnualSavings)}/año
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Official Filing Rules & Decisive Who Should Skip -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div class="rounded-2xl border p-5 sm:p-6 space-y-3" style="background:var(--surface);border-color:var(--border)">
+        <h2 class="text-lg font-extrabold" style="color:var(--ink)">
+          Reglas Oficiales y Formularios S-Corp en {state.esName}
+        </h2>
+        <ul class="space-y-2.5 text-sm">
+          <li class="flex flex-col border-b pb-2" style="border-color:var(--border)">
+            <span class="text-xs font-semibold" style="color:var(--muted)">Impuesto estatal a entidad S-Corp</span>
+            <strong style="color:var(--ink)">{stateTaxHeadline}</strong>
+          </li>
+          <li class="flex flex-col border-b pb-2" style="border-color:var(--border)">
+            <span class="text-xs font-semibold" style="color:var(--muted)">Declaración estatal S-Corp</span>
+            <strong style="color:var(--ink)">{localizeScorpFormEs(state)}</strong>
+          </li>
+          <li class="flex flex-col border-b pb-2" style="border-color:var(--border)">
+            <span class="text-xs font-semibold" style="color:var(--muted)">Impuesto estatal sobre la renta personal</span>
+            <strong style="color:var(--ink)">{localizePersonalTaxEs(state.personalIncomeTax)}</strong>
+          </li>
+          <li class="flex flex-col border-b pb-2" style="border-color:var(--border)">
+            <span class="text-xs font-semibold" style="color:var(--muted)">¿Exige elección estatal aparte del Form 2553?</span>
+            <strong style="color:var(--ink)">
+              {state.separateStateElection
+                ? 'Sí — debes presentar la elección estatal separada (Form CT-6).'
+                : 'No — reconoce automáticamente la elección federal Form 2553 del IRS.'}
+            </strong>
+          </li>
+          <li class="flex flex-col">
+            <span class="text-xs font-semibold" style="color:var(--muted)">Agencia tributaria oficial (.gov)</span>
+            <a
+              href={state.officialUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="font-bold underline underline-offset-4 hover:opacity-80"
+              style="color:var(--accent)"
+            >
+              {state.agency} ↗
+            </a>
+          </li>
+        </ul>
+      </div>
+
+      <div
+        class="rounded-2xl border p-5 sm:p-6 space-y-4 flex flex-col justify-between"
+        style="background:rgba(185,28,28,0.04);border-color:rgba(185,28,28,0.24)"
+      >
+        <div class="space-y-3">
+          <h2 class="text-lg font-extrabold" style="color:#991B1B">
+            Quién Debe Evitar Elegir S-Corp en {state.esName}
+          </h2>
+          <p class="text-sm leading-relaxed" style="color:var(--ink)">
+            {whoShouldSkip}
+          </p>
+          <p class="text-xs leading-relaxed" style="color:var(--muted)">
+            Recuerda el requisito federal del IRS: únicamente <strong>ciudadanos estadounidenses o residentes fiscales</strong>
+            (Green Card o presencia sustancial) pueden ser accionistas de una S-Corp. Además, el plazo general para
+            presentar el Formulario 2553 para el año fiscal 2026 es el <strong>16 de marzo de 2026</strong> (o dentro de
+            los 75 días desde la creación de una nueva LLC).
+          </p>
+        </div>
+
+        <div class="pt-3 border-t space-y-2" style="border-color:rgba(185,28,28,0.18)">
+          <div class="text-xs font-bold" style="color:var(--ink)">¿Superas el punto de equilibrio en {state.esName}?</div>
+          <div class="flex flex-wrap gap-2">
+            {featuredPartners.map((p) => {
+              const meta = ES_PARTNER_META[p.slug] || { badge: p.badge, bestFor: p.bestFor, priceHint: p.priceHint };
+              return (
+                <a
+                  href={`/api/go?p=${p.slug}&pos=es_state_${state.code.toLowerCase()}_box`}
+                  target="_blank"
+                  rel="sponsored nofollow noopener noreferrer"
+                  class="rounded-xl border px-3 py-2 text-xs font-bold hover:opacity-85"
+                  style="background:var(--surface);border-color:var(--border);color:var(--accent)"
+                >
+                  {p.name} ({meta.priceHint}) →
+                </a>
+              );
+            })}
+          </div>
+          <p class="text-[11px]" style="color:var(--muted)">
+            Divulgación: Algunos enlaces a proveedores pueden generar una comisión sin costo adicional para ti.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 State-Specific Spanish FAQs -->
+    <section class="space-y-3">
+      <h2 class="text-xl font-extrabold tracking-tight" style="color:var(--ink)">
+        Preguntas Frecuentes sobre S-Corp en {state.esName} (2026)
+      </h2>
+      {stateFaqs.map((faq, idx) => (
+        <details
+          open={idx === 0}
+          class="rounded-2xl border p-4 sm:p-5"
+          style="background:var(--surface);border-color:var(--border)"
+        >
+          <summary class="cursor-pointer font-bold text-sm sm:text-base" style="color:var(--ink)">
+            {faq.q}
+          </summary>
+          <p class="mt-2 text-sm leading-relaxed" style="color:var(--muted)">{faq.a}</p>
+        </details>
+      ))}
+    </section>
+
+    <!-- Peer States & Internal Links -->
+    <section
+      class="rounded-2xl border p-5 space-y-3"
+      style="background:var(--surface);border-color:var(--border)"
+    >
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-base font-extrabold" style="color:var(--ink)">
+          Compara {state.esName} con Otros Estados de EE. UU.
+        </h2>
+        <a href="/es/estados/" class="text-xs font-bold hover:underline" style="color:var(--accent)">
+          Ver tabla de los 51 estados →
+        </a>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        {peerStates.map((ps) => (
+          <a
+            href={`/es/estados/${ps.slug}/`}
+            class="rounded-xl border px-3 py-1.5 text-xs font-semibold hover:opacity-80"
+            style="background:var(--bg);border-color:var(--border);color:var(--ink)"
+          >
+            S-Corp en {ps.esName} ({ps.code})
+          </a>
+        ))}
+        <a
+          href="/es/"
+          class="rounded-xl border px-3 py-1.5 text-xs font-bold hover:opacity-80"
+          style="border-color:var(--accent);color:var(--accent)"
+        >
+          Calculadora Principal 2026
+        </a>
+      </div>
+    </section>
+  </div>
+
+  <script id="st-config-json" type="application/json" set:html={JSON.stringify(stateClientConfig)} />
+  <script is:inline>
+    (function () {
+      const cfgEl = document.getElementById('st-config-json');
+      if (!cfgEl) return;
+      const ST = JSON.parse(cfgEl.textContent || '{}');
+
+      const $ = (id) => document.getElementById(id);
+      const profitNum = $('st-profit-num');
+      const profitRange = $('st-profit-range');
+      const salaryNum = $('st-salary-num');
+      const salaryRange = $('st-salary-range');
+      const qbiToggle = $('st-qbi-toggle');
+      const nycToggle = $('st-nyc-toggle');
+      const statusBtns = Array.from(document.querySelectorAll('.st-status-btn'));
+
+      let status = 'single';
+      let manualSal = false;
+
+      function fmtUsd(n) {
+        const neg = n < 0;
+        const abs = Math.abs(Math.round(n));
+        return (neg ? '-' : '') + '$' + abs.toLocaleString('en-US');
+      }
+
+      function marginalRate(netProfit, stStatus) {
+        const stdDed = stStatus === 'mfj' ? 30000 : 15000;
+        const taxable = Math.max(0, netProfit - stdDed);
+        if (stStatus === 'mfj') {
+          if (taxable <= 23850) return 0.10;
+          if (taxable <= 96950) return 0.12;
+          if (taxable <= 206700) return 0.22;
+          if (taxable <= 394600) return 0.24;
+          if (taxable <= 501050) return 0.32;
+          if (taxable <= 751600) return 0.35;
+          return 0.37;
+        }
+        if (taxable <= 11925) return 0.10;
+        if (taxable <= 48475) return 0.12;
+        if (taxable <= 103350) return 0.22;
+        if (taxable <= 197300) return 0.24;
+        if (taxable <= 250525) return 0.32;
+        if (taxable <= 626350) return 0.35;
+        return 0.37;
+      }
+
+      function recompute() {
+        const netProfit = Math.max(10000, Math.round(Number(profitNum.value) || 140000));
+        const rawSal = Math.max(0, Math.min(netProfit, Math.round(Number(salaryNum.value) || Math.round(netProfit * 0.42))));
+        const includeQbi = Boolean(qbiToggle && qbiToggle.checked);
+        const nyc = Boolean(ST.code === 'NY' && nycToggle && nycToggle.checked);
+        const overhead = 1800;
+
+        const addlThresh = status === 'mfj' ? 250000 : 200000;
+        const soleSeBase = netProfit * 0.9235;
+        const soleSs = Math.min(soleSeBase, 184500) * 0.124;
+        const soleMed = soleSeBase * 0.029;
+        const soleAddl = Math.max(0, soleSeBase - addlThresh) * 0.009;
+        const soleSeTax = Math.round(soleSs + soleMed + soleAddl);
+
+        const scorpSs = Math.min(rawSal, 184500) * 0.124;
+        const scorpMed = rawSal * 0.029;
+        const scorpAddl = Math.max(0, rawSal - addlThresh) * 0.009;
+        const empFica = Math.round((scorpSs + scorpMed) / 2);
+        const futa = rawSal > 0 ? Math.min(42, Math.round(rawSal * 0.006)) : 0;
+        const scorpPayroll = Math.round(scorpSs + scorpMed + scorpAddl + futa);
+
+        const distributions = Math.max(0, Math.round(netProfit - rawSal - empFica - futa));
+        const salPct = Math.round((rawSal / netProfit) * 100);
+        const grossFica = soleSeTax - scorpPayroll;
+
+        let stateSurtax = 0;
+        if (ST.code === 'CA') {
+          stateSurtax = Math.max(0, Math.max(800, Math.round(distributions * 0.015)) - 800);
+        } else if (ST.code === 'TN') {
+          stateSurtax = Math.max(100, Math.round(Math.max(0, distributions - 50000) * 0.065));
+        } else if (ST.code === 'NH') {
+          stateSurtax = netProfit > 109000 ? Math.round(distributions * 0.075) : 0;
+        } else if (ST.code === 'DC') {
+          stateSurtax = Math.max(250, Math.round(distributions * 0.0825));
+        } else if (ST.rate > 0 || ST.minTax > 0) {
+          stateSurtax = Math.max(ST.minTax, Math.round(distributions * ST.rate));
+        }
+        const nycSurtax = nyc ? Math.round(distributions * 0.0885) : 0;
+        const totalSurtax = stateSurtax + nycSurtax;
+
+        const qbiThresh = status === 'mfj' ? 394600 : 197300;
+        const mRate = marginalRate(netProfit, status);
+        let qbiDrag = 0;
+        if (includeQbi && netProfit <= qbiThresh) {
+          const soleQbi = Math.max(0, netProfit - soleSeTax * 0.5);
+          const diff = Math.max(0, Math.round((soleQbi - distributions) * 0.20));
+          qbiDrag = Math.round(diff * mRate);
+        }
+
+        const netSavings = Math.round(grossFica - overhead - totalSurtax - qbiDrag);
+        $('st-salary-pct').textContent = salPct + '%';
+
+        const netEl = $('st-net-savings');
+        netEl.textContent = fmtUsd(netSavings);
+        netEl.style.color = netSavings >= 0 ? '#15803D' : '#B91C1C';
+        $('st-five-year').textContent = fmtUsd(netSavings * 5);
+        $('st-surtax').textContent = fmtUsd(totalSurtax);
+        $('st-llc-se').textContent = fmtUsd(soleSeTax);
+        $('st-scorp-pay').textContent = fmtUsd(scorpPayroll);
+        $('st-dist').textContent = fmtUsd(distributions);
+        $('st-qbi-drag').textContent = '-' + fmtUsd(qbiDrag);
+
+        const vEl = $('st-verdict-badge');
+        if (netSavings >= 2500) {
+          vEl.textContent = 'Conviene cambiar a S-Corp';
+          vEl.style.background = 'rgba(21,128,61,0.10)';
+          vEl.style.color = '#15803D';
+        } else if (netSavings > 0) {
+          vEl.textContent = 'Zona límite — evalúa bien';
+          vEl.style.background = 'rgba(180,83,9,0.10)';
+          vEl.style.color = '#B45309';
+        } else {
+          vEl.textContent = 'Quédate como LLC simple';
+          vEl.style.background = 'rgba(185,28,28,0.10)';
+          vEl.style.color = '#B91C1C';
+        }
+
+        const rEl = $('st-risk-pill');
+        if (salPct < 28 || (netProfit >= 100000 && rawSal < 38000)) {
+          rEl.textContent = 'Riesgo de auditoría IRS: ALTO';
+          rEl.style.background = 'rgba(185,28,28,0.10)';
+          rEl.style.color = '#B91C1C';
+        } else if (salPct < 36) {
+          rEl.textContent = 'Riesgo de auditoría IRS: MODERADO';
+          rEl.style.background = 'rgba(180,83,9,0.10)';
+          rEl.style.color = '#B45309';
+        } else {
+          rEl.textContent = 'Riesgo de auditoría IRS: BAJO';
+          rEl.style.background = 'rgba(21,128,61,0.10)';
+          rEl.style.color = '#15803D';
+        }
+      }
+
+      profitRange.addEventListener('input', () => {
+        profitNum.value = profitRange.value;
+        const p = Number(profitNum.value) || 140000;
+        salaryRange.max = String(Math.max(250000, p));
+        if (!manualSal) {
+          const s = Math.round((p * 0.42) / 500) * 500;
+          salaryNum.value = String(s);
+          salaryRange.value = String(s);
+        }
+        recompute();
+      });
+
+      profitNum.addEventListener('input', () => {
+        const p = Math.max(10000, Number(profitNum.value) || 140000);
+        profitRange.value = String(Math.min(500000, Math.max(40000, p)));
+        if (!manualSal) {
+          const s = Math.round((p * 0.42) / 500) * 500;
+          salaryNum.value = String(s);
+          salaryRange.value = String(s);
+        }
+        recompute();
+      });
+
+      salaryRange.addEventListener('input', () => {
+        manualSal = true;
+        salaryNum.value = salaryRange.value;
+        recompute();
+      });
+
+      salaryNum.addEventListener('input', () => {
+        manualSal = true;
+        salaryRange.value = String(Math.min(Number(salaryRange.max), Number(salaryNum.value) || 0));
+        recompute();
+      });
+
+      statusBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          status = btn.getAttribute('data-status') || 'single';
+          statusBtns.forEach((b) => {
+            const on = b === btn;
+            b.style.background = on ? 'var(--accent)' : 'transparent';
+            b.style.color = on ? 'var(--accent-ink)' : 'var(--muted)';
+          });
+          recompute();
+        });
+      });
+
+      if (qbiToggle) qbiToggle.addEventListener('change', recompute);
+      if (nycToggle) nycToggle.addEventListener('change', recompute);
+      recompute();
+    })();
+  </script>
+</BaseLayout>

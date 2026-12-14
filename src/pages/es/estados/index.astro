@@ -1,0 +1,364 @@
+---
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import { SITE } from '../../../config/site';
+import { ALL_SCORP_STATES, DATA_AUDIT_DATE, fmtUsd } from '../../../data/scorp-tax';
+import {
+  ES_STATES_HUB_FAQS,
+  buildHreflang,
+  getEsTierMeta,
+  getSample140k,
+  localizePersonalTaxEs,
+} from '../../../lib/i18n-es';
+
+// Strictly <= 60 chars (57 chars, includes ScorpSplit)
+const pageTitle = 'Impuestos S-Corp 2026: 51 Estados de EE. UU. | ScorpSplit';
+const pageDesc =
+  'Compara impuestos S-Corp 2026 en los 51 estados de EE. UU.: punto de equilibrio, sobretasas en TX, FL, CA, NY y NYC, y ahorro neto a $140,000.';
+const hreflangLinks = buildHreflang('/states/', '/es/estados/');
+
+const rows = [...ALL_SCORP_STATES]
+  .sort((a, b) => a.esName.localeCompare(b.esName, 'es'))
+  .map((st) => {
+    const sample = getSample140k(st.code);
+    const tier = getEsTierMeta(st.tier);
+    const stateTaxLabel =
+      st.scorpEntityTaxRate > 0
+        ? `${(st.scorpEntityTaxRate * 100).toFixed(2).replace(/\.00$/, '')}%${st.scorpMinTax > 0 ? ` (mín. ${fmtUsd(st.scorpMinTax)})` : ''}`
+        : st.scorpMinTax > 0
+          ? `${fmtUsd(st.scorpMinTax)}/año mín.`
+          : '$0 estatal';
+    return { st, sample, tier, stateTaxLabel };
+  });
+
+const friendlyCount = rows.filter((r) => r.st.tier === 'friendly').length;
+const moderateCount = rows.filter((r) => r.st.tier === 'moderate').length;
+const trapCount = rows.filter((r) => r.st.tier === 'trap').length;
+
+const itemListSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: 'Directorio de Impuestos S-Corp 2026 por Estado (51 Jurisdicciones)',
+  inLanguage: 'es',
+  numberOfItems: rows.length,
+  itemListElement: rows.map((r, i) => ({
+    '@type': 'ListItem',
+    position: i + 1,
+    name: `S-Corp en ${r.st.esName} (2026)`,
+    url: `${SITE.url}/es/estados/${r.st.slug}/`,
+  })),
+};
+
+const breadcrumbSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'ScorpSplit', item: `${SITE.url}/` },
+    { '@type': 'ListItem', position: 2, name: 'Español', item: `${SITE.url}/es/` },
+    { '@type': 'ListItem', position: 3, name: '51 Estados S-Corp 2026', item: `${SITE.url}/es/estados/` },
+  ],
+};
+
+const faqSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: ES_STATES_HUB_FAQS.map((f) => ({
+    '@type': 'Question',
+    name: f.q,
+    acceptedAnswer: { '@type': 'Answer', text: f.a },
+  })),
+};
+---
+
+<BaseLayout
+  lang="es"
+  title={pageTitle}
+  description={pageDesc}
+  hreflangLinks={hreflangLinks}
+  hideNextSteps={true}
+  pageType="es-states-index"
+  jsonLd={[itemListSchema, breadcrumbSchema, faqSchema]}
+>
+  <div class="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:py-8 space-y-8">
+    <!-- Spanish Top Bar -->
+    <nav
+      aria-label="Navegación de estados en español"
+      class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs sm:text-sm"
+      style="background:var(--surface);border-color:var(--border)"
+    >
+      <div class="flex flex-wrap items-center gap-4 font-semibold">
+        <a href="/es/" class="hover:opacity-80" style="color:var(--ink)">← Calculadora 2026</a>
+        <a href="/es/estados/" style="color:var(--accent)">51 Estados</a>
+        <a href="#preguntas-estados" class="hover:opacity-80" style="color:var(--muted)">Preguntas</a>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="hidden sm:inline font-mono text-[11px]" style="color:var(--muted)">Auditoría {DATA_AUDIT_DATE}</span>
+        <a
+          href="/states/"
+          hreflang="en"
+          class="rounded-full border px-3 py-1 text-xs font-semibold hover:opacity-80"
+          style="border-color:var(--border);color:var(--ink)"
+        >
+          English (51 States)
+        </a>
+      </div>
+    </nav>
+
+    <!-- Header & KPI Summary -->
+    <header class="space-y-4">
+      <div class="max-w-3xl space-y-2">
+        <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight" style="color:var(--ink)">
+          Impuestos S-Corp 2026 en los 51 Estados de EE. UU.
+        </h1>
+        <p class="text-sm sm:text-base leading-relaxed" style="color:var(--muted)">
+          Mientras Texas, Florida y Washington cobran <strong style="color:var(--ink)">$0 de sobretasa estatal S-Corp</strong>,
+          jurisdicciones como California (1.5%), Illinois (1.5%), Tennessee (6.5%), Washington D.C. (8.25%) y la Ciudad de
+          Nueva York (8.85% GCT) cambian por completo tu punto de equilibrio. Filtra los 51 estados con ahorro neto real
+          calculado a <strong style="color:var(--ink)">$140,000 de ganancia neta</strong> ($58,800 salario W-2, $1,800 de
+          nómina y CPA).
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+        <div class="rounded-2xl border p-4" style="background:var(--surface);border-color:var(--border)">
+          <div class="text-xs font-bold" style="color:#15803D">Amigables con S-Corp</div>
+          <div class="mt-1 font-mono text-2xl font-extrabold" style="color:var(--ink)">{friendlyCount} estados</div>
+          <p class="mt-1 text-xs" style="color:var(--muted)">$0 o cuota mínima baja ($20–$200). Equilibrio desde ~$75k–$80k.</p>
+        </div>
+        <div class="rounded-2xl border p-4" style="background:var(--surface);border-color:var(--border)">
+          <div class="text-xs font-bold" style="color:#B45309">Sobretasa Moderada</div>
+          <div class="mt-1 font-mono text-2xl font-extrabold" style="color:var(--ink)">{moderateCount} estados</div>
+          <p class="mt-1 text-xs" style="color:var(--muted)">CA (1.5% / $800), IL (1.5%), NJ ($500+), MA ($456), RI/DE ($400).</p>
+        </div>
+        <div class="rounded-2xl border p-4" style="background:var(--surface);border-color:var(--border)">
+          <div class="text-xs font-bold" style="color:#B91C1C">Trampa Fiscal Estatal / Local</div>
+          <div class="mt-1 font-mono text-2xl font-extrabold" style="color:var(--ink)">{trapCount} jurisdicciones</div>
+          <p class="mt-1 text-xs" style="color:var(--muted)">NY/NYC (8.85% GCT), DC (8.25%), NH (7.5% BPT) y TN (6.5% Excise).</p>
+        </div>
+      </div>
+    </header>
+
+    <!-- Search & Filter Bar -->
+    <section data-track-sec="es_states_directory" class="space-y-4">
+      <div
+        class="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 rounded-2xl border p-4"
+        style="background:var(--surface);border-color:var(--border)"
+      >
+        <div class="flex-1">
+          <label for="es-state-search" class="sr-only">Buscar estado por nombre o abreviatura</label>
+          <input
+            id="es-state-search"
+            name="state_search"
+            type="search"
+            placeholder="Buscar estado (ej. Texas, California, Florida, NY, Illinois)..."
+            class="w-full rounded-xl border px-3.5 py-2.5 text-sm focus:outline-none"
+            style="background:var(--bg);border-color:var(--border);color:var(--ink)"
+          />
+        </div>
+        <div class="flex flex-wrap items-center gap-1.5 text-xs font-bold">
+          <button
+            type="button"
+            data-tier="all"
+            class="es-tier-filter spring-press rounded-xl border px-3 py-2"
+            style="background:var(--accent);color:var(--accent-ink);border-color:var(--accent)"
+          >
+            Todos (51)
+          </button>
+          <button
+            type="button"
+            data-tier="friendly"
+            class="es-tier-filter spring-press rounded-xl border px-3 py-2"
+            style="background:var(--bg);color:var(--ink);border-color:var(--border)"
+          >
+            Amigables ({friendlyCount})
+          </button>
+          <button
+            type="button"
+            data-tier="moderate"
+            class="es-tier-filter spring-press rounded-xl border px-3 py-2"
+            style="background:var(--bg);color:var(--ink);border-color:var(--border)"
+          >
+            Moderada ({moderateCount})
+          </button>
+          <button
+            type="button"
+            data-tier="trap"
+            class="es-tier-filter spring-press rounded-xl border px-3 py-2"
+            style="background:var(--bg);color:var(--ink);border-color:var(--border)"
+          >
+            Trampa ({trapCount})
+          </button>
+        </div>
+      </div>
+
+      <div class="text-xs font-medium" style="color:var(--muted)">
+        Mostrando <strong id="es-visible-count" style="color:var(--ink)">51</strong> de 51 jurisdicciones de EE. UU.
+      </div>
+
+      <!-- 51-State Table -->
+      <div class="overflow-x-auto rounded-2xl border" style="background:var(--surface);border-color:var(--border)">
+        <table class="w-full text-left text-xs sm:text-sm border-collapse">
+          <thead>
+            <tr class="border-b" style="background:var(--bg);border-color:var(--border);color:var(--muted)">
+              <th class="px-4 py-3 font-bold">Estado</th>
+              <th class="px-4 py-3 font-bold">Clasificación</th>
+              <th class="px-4 py-3 font-bold">Impuesto S-Corp Estatal</th>
+              <th class="px-4 py-3 font-bold">Renta Personal</th>
+              <th class="px-4 py-3 font-bold text-right">Equilibrio</th>
+              <th class="px-4 py-3 font-bold text-right">Ahorro a $140k</th>
+              <th class="px-4 py-3 font-bold text-right">Detalle</th>
+            </tr>
+          </thead>
+          <tbody id="es-states-tbody" class="divide-y" style="border-color:var(--border)">
+            {rows.map(({ st, sample, tier, stateTaxLabel }) => (
+              <tr
+                class="es-state-row hover:opacity-95"
+                data-name={`${st.esName.toLowerCase()} ${st.name.toLowerCase()} ${st.code.toLowerCase()}`}
+                data-tier={st.tier}
+              >
+                <td class="px-4 py-3 font-bold" style="color:var(--ink)">
+                  <a href={`/es/estados/${st.slug}/`} class="hover:underline" style="color:var(--ink)">
+                    {st.esName}
+                  </a>
+                  <span class="ml-1.5 font-mono text-[11px]" style="color:var(--muted)">({st.code})</span>
+                  {st.separateStateElection && (
+                    <span
+                      class="ml-1.5 inline-block rounded px-1.5 py-0.5 text-[10px] font-bold"
+                      style="background:rgba(180,83,9,0.12);color:#B45309"
+                    >
+                      Form CT-6
+                    </span>
+                  )}
+                </td>
+                <td class="px-4 py-3">
+                  <span
+                    class="inline-block rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap"
+                    style={`background:${tier.bg};color:${tier.color}`}
+                  >
+                    {tier.label}
+                  </span>
+                </td>
+                <td class="px-4 py-3 font-mono text-xs" style="color:var(--ink)">{stateTaxLabel}</td>
+                <td class="px-4 py-3 text-xs" style="color:var(--muted)">
+                  {localizePersonalTaxEs(st.personalIncomeTax)}
+                </td>
+                <td class="px-4 py-3 text-right font-mono font-semibold" style="color:var(--ink)">
+                  {fmtUsd(st.breakEvenProfit)}
+                </td>
+                <td
+                  class="px-4 py-3 text-right font-mono font-extrabold"
+                  style={`color:${sample.netAnnualSavings > 0 ? '#15803D' : '#B91C1C'}`}
+                >
+                  {fmtUsd(sample.netAnnualSavings)}/año
+                </td>
+                <td class="px-4 py-3 text-right">
+                  <a
+                    href={`/es/estados/${st.slug}/`}
+                    class="font-bold text-xs whitespace-nowrap hover:underline"
+                    style="color:var(--accent)"
+                  >
+                    Simular →
+                  </a>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Editorial Analysis + Anti-Myth Box -->
+    <section
+      class="rounded-2xl border p-6 space-y-3"
+      style="background:var(--surface);border-color:var(--border)"
+    >
+      <h2 class="text-xl font-extrabold tracking-tight" style="color:var(--ink)">
+        El Error Más Costoso: Abrir una S-Corp en Wyoming o Delaware Viviendo en Otro Estado
+      </h2>
+      <p class="text-sm leading-relaxed" style="color:var(--muted)">
+        Muchos dueños de negocios hispanos en California, Nueva York o Illinois pagan por registrar su LLC/S-Corp en
+        Wyoming o Delaware creyendo que así evitarán el impuesto estatal del 1.5% o el 8.85% de NYC. En la práctica, el
+        nexo fiscal sigue el estado donde vives y trabajas físicamente: terminarás pagando el registro foráneo
+        (<em>Foreign Qualification</em>) y exactamente los mismos impuestos de tu estado de residencia, duplicando tus
+        costos anuales. Siempre elige tu estado de residencia real en la tabla superior.
+      </p>
+      <div class="pt-2 flex flex-wrap items-center gap-3">
+        <a
+          href="/api/go?p=northwest&pos=es_states_hub"
+          target="_blank"
+          rel="sponsored nofollow noopener noreferrer"
+          class="ui-btn-primary spring-press rounded-xl px-4 py-2 text-xs font-bold"
+        >
+          Formar LLC en tu Estado con Northwest →
+        </a>
+        <a
+          href="/es/"
+          class="rounded-xl border px-4 py-2 text-xs font-bold hover:opacity-80"
+          style="border-color:var(--border);color:var(--ink)"
+        >
+          Volver a la Calculadora Completa
+        </a>
+      </div>
+      <p class="text-[11px]" style="color:var(--muted)">
+        Divulgación: Algunos enlaces de herramientas recomendadas pueden generar una comisión sin costo adicional para ti.
+      </p>
+    </section>
+
+    <!-- FAQs -->
+    <section id="preguntas-estados" class="space-y-3">
+      <h2 class="text-xl font-extrabold tracking-tight" style="color:var(--ink)">
+        Preguntas Frecuentes sobre Impuestos Estatales S-Corp (2026)
+      </h2>
+      {ES_STATES_HUB_FAQS.map((faq, idx) => (
+        <details
+          open={idx === 0}
+          class="rounded-2xl border p-4 sm:p-5"
+          style="background:var(--surface);border-color:var(--border)"
+        >
+          <summary class="cursor-pointer font-bold text-sm sm:text-base" style="color:var(--ink)">
+            {faq.q}
+          </summary>
+          <p class="mt-2 text-sm leading-relaxed" style="color:var(--muted)">{faq.a}</p>
+        </details>
+      ))}
+    </section>
+  </div>
+
+  <script is:inline>
+    (function () {
+      const searchEl = document.getElementById('es-state-search');
+      const countEl = document.getElementById('es-visible-count');
+      const rows = Array.from(document.querySelectorAll('.es-state-row'));
+      const filterBtns = Array.from(document.querySelectorAll('.es-tier-filter'));
+      let activeTier = 'all';
+
+      function applyFilter() {
+        const q = String((searchEl && searchEl.value) || '').trim().toLowerCase();
+        let shown = 0;
+        for (const r of rows) {
+          const name = r.getAttribute('data-name') || '';
+          const tier = r.getAttribute('data-tier') || '';
+          const matchTier = activeTier === 'all' || tier === activeTier;
+          const matchQ = !q || name.includes(q);
+          const vis = matchTier && matchQ;
+          r.style.display = vis ? '' : 'none';
+          if (vis) shown++;
+        }
+        if (countEl) countEl.textContent = String(shown);
+      }
+
+      if (searchEl) searchEl.addEventListener('input', applyFilter);
+      filterBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          activeTier = btn.getAttribute('data-tier') || 'all';
+          filterBtns.forEach((b) => {
+            const on = b === btn;
+            b.style.background = on ? 'var(--accent)' : 'var(--bg)';
+            b.style.color = on ? 'var(--accent-ink)' : 'var(--ink)';
+            b.style.borderColor = on ? 'var(--accent)' : 'var(--border)';
+          });
+          applyFilter();
+        });
+      });
+    })();
+  </script>
+</BaseLayout>

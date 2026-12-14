@@ -1,0 +1,188 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { SITE } from '../config/site';
+import { DATA_AUDIT_DATE, IRS_2026, fmtUsd } from '../data/scorp-tax';
+
+const aboutLd = {
+  '@context': 'https://schema.org',
+  '@type': 'AboutPage',
+  name: `About ${SITE.name} — 2026 IRS S-Corp Methodology`,
+  url: `${SITE.url}/about/`,
+  mainEntity: {
+    '@type': 'Organization',
+    name: SITE.name,
+    url: SITE.url,
+    logo: `${SITE.url}/og-cover.png`,
+    email: SITE.email,
+    description: SITE.description,
+  },
+};
+
+const breadcrumbLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Home', item: `${SITE.url}/` },
+    { '@type': 'ListItem', position: 2, name: 'About & Methodology', item: `${SITE.url}/about/` },
+  ],
+};
+---
+
+<BaseLayout
+  title="About & 2026 IRS Methodology | ScorpSplit"
+  description="How ScorpSplit calculates 2026 LLC vs S-Corp taxes: IRS Schedule SE, $184,500 OASDI wage cap, Form 2553, Section 199A QBI, BLS wages, and 51-state rules."
+  jsonLd={[aboutLd, breadcrumbLd]}
+>
+  <article class="mx-auto max-w-4xl px-4 py-10 sm:px-6 space-y-8" data-track-sec="about_methodology">
+    <header class="space-y-2.5">
+      <span class="mono text-xs font-bold px-2.5 py-1 rounded-md" style="background: var(--cobalt-soft); color: var(--cobalt);">
+        Data Audit: {DATA_AUDIT_DATE} · Tax Year 2026
+      </span>
+      <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight" style="color: var(--ink-1);">
+        About {SITE.name} &amp; 2026 IRS Methodology
+      </h1>
+      <p class="text-sm sm:text-base leading-relaxed" style="color: var(--ink-2);">
+        {SITE.name} is an independent, browser-local tax modeling utility built for solo US freelancers, 1099 contractors, and single-member LLC owners deciding whether an S-Corporation election actually saves money after payroll overhead, QBI trade-offs, and state surtaxes.
+      </p>
+    </header>
+
+    <section class="sheet space-y-4">
+      <h2 class="text-lg font-bold" style="color: var(--ink-1);">1. Official 2026 Federal IRS Parameters</h2>
+      <p class="text-sm leading-relaxed" style="color: var(--ink-2);">
+        Every calculator tab, state page, profession guide, and Spanish translation on {SITE.name} reads from a single verified 2026 federal tax engine anchored to IRS Schedule SE, Form 1120-S, and Form 2553 instructions:
+      </p>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+        <div class="stat-well p-3.5 space-y-1">
+          <div class="font-bold" style="color: var(--ink-1);">Schedule SE Base &amp; OASDI Cap</div>
+          <p style="color: var(--ink-2);">
+            Sole proprietors pay 12.4% Social Security up to <strong class="mono">{fmtUsd(IRS_2026.ssWageBase)}</strong> plus 2.9% uncapped Medicare on <strong>92.35%</strong> of net business profit, plus 0.9% Additional Medicare above {fmtUsd(IRS_2026.addlMedicareThresholdSingle)} (Single) / {fmtUsd(IRS_2026.addlMedicareThresholdMfj)} (MFJ).
+          </p>
+        </div>
+        <div class="stat-well p-3.5 space-y-1">
+          <div class="font-bold" style="color: var(--ink-1);">S-Corp W-2 Payroll &amp; FUTA</div>
+          <p style="color: var(--ink-2);">
+            S-Corp officer wages pay combined 15.3% FICA (7.65% employer + 7.65% employee, Social Security capped at {fmtUsd(IRS_2026.ssWageBase)}) plus up to <strong class="mono">{fmtUsd(IRS_2026.futaAnnualMax)}/yr</strong> effective FUTA (0.6% on the first $7,000). Remaining K-1 distributions bypass FICA.
+          </p>
+        </div>
+        <div class="stat-well p-3.5 space-y-1">
+          <div class="font-bold" style="color: var(--ink-1);">Section 199A (20% QBI) Interaction</div>
+          <p style="color: var(--ink-2);">
+            Below {fmtUsd(IRS_2026.qbiThresholdSingle)} (Single) / {fmtUsd(IRS_2026.qbiThresholdMfj)} (MFJ), W-2 officer wages reduce the pass-through QBI base compared to Schedule C. We model that exact deduction delta multiplied by your estimated marginal federal rate.
+          </p>
+        </div>
+        <div class="stat-well p-3.5 space-y-1">
+          <div class="font-bold" style="color: var(--ink-1);">Form 2553 &amp; Compliance Overhead</div>
+          <p style="color: var(--ink-2);">
+            Default compliance overhead is <strong class="mono">{fmtUsd(IRS_2026.defaultComplianceOverhead)}/yr</strong> (~$600 solo payroll software + ~$1,200 Form 1120-S CPA filing) and is fully adjustable. Standard Form 2553 deadline: {IRS_2026.form2553Deadline}.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <section class="sheet space-y-3">
+      <h2 class="text-lg font-bold" style="color: var(--ink-1);">2. BLS Reasonable Compensation &amp; 51-Jurisdiction State Rules</h2>
+      <p class="text-sm leading-relaxed" style="color: var(--ink-2);">
+        Our 12 profession salary benchmarks reference <strong>Bureau of Labor Statistics (BLS)</strong> Occupational Employment and Wage Statistics medians adjusted for solo multi-hat delivery, sales, and administrative time — alongside IRS Fact Sheet FS-2008-25 and §199A SSTB rules.
+      </p>
+      <p class="text-sm leading-relaxed" style="color: var(--ink-2);">
+        State-level calculations cover all 50 US states plus the District of Columbia and New York City, explicitly flagging non-conforming or surtax jurisdictions including California (1.5% FTB Form 100S, $800 minimum), New York City (8.85% General Corporation Tax), Illinois (1.5% PPRT), Tennessee (6.5% Excise Tax above $50,000), New Hampshire (7.5% BPT), and Washington, D.C. (8.25% Corporate Franchise Tax).
+      </p>
+    </section>
+
+    <section class="sheet space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="text-lg font-bold" style="color: var(--ink-1);">
+          3. 2026 IRS &amp; State Data Audit Changelog ({DATA_AUDIT_DATE})
+        </h2>
+        <span class="mono text-[11px] font-semibold px-2.5 py-1 rounded-md" style="background: var(--bg-well); color: var(--ink-2);">
+          Verified Statutory Sources
+        </span>
+      </div>
+      <p class="text-sm leading-relaxed" style="color: var(--ink-2);">
+        Every federal parameter and state surtax inside ScorpSplit is audited quarterly against primary IRS, SSA, and state revenue statutes. Current {DATA_AUDIT_DATE} verification log:
+      </p>
+      <div class="overflow-x-auto rounded-xl border" style="border-color: var(--divider);">
+        <table class="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr class="border-b" style="background: var(--bg-well); border-color: var(--divider); color: var(--ink-2);">
+              <th class="px-3.5 py-2.5 font-bold">Audit Cycle</th>
+              <th class="px-3.5 py-2.5 font-bold">Statutory Source</th>
+              <th class="px-3.5 py-2.5 font-bold">Verified 2026 Rule / Parameter</th>
+              <th class="px-3.5 py-2.5 font-bold">Engine Impact</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y" style="border-color: var(--divider); color: var(--ink-2);">
+            <tr>
+              <td class="px-3.5 py-2.5 mono font-semibold" style="color: var(--ink-1);">{DATA_AUDIT_DATE}</td>
+              <td class="px-3.5 py-2.5 font-bold" style="color: var(--ink-1);">SSA 2026 OASDI $184,500</td>
+              <td class="px-3.5 py-2.5">2026 Social Security taxable wage base set at <strong class="mono">$184,500</strong> (12.4% OASDI + 2.9% uncapped Medicare).</td>
+              <td class="px-3.5 py-2.5">Schedule SE cap &amp; dual W-2 remaining OASDI wage base math.</td>
+            </tr>
+            <tr>
+              <td class="px-3.5 py-2.5 mono font-semibold" style="color: var(--ink-1);">{DATA_AUDIT_DATE}</td>
+              <td class="px-3.5 py-2.5 font-bold" style="color: var(--ink-1);">IRC §199A QBI</td>
+              <td class="px-3.5 py-2.5">20% Qualified Business Income deduction thresholds: <strong class="mono">$197,300</strong> Single / <strong class="mono">$394,600</strong> MFJ.</td>
+              <td class="px-3.5 py-2.5">Models W-2 wage QBI deduction delta below threshold.</td>
+            </tr>
+            <tr>
+              <td class="px-3.5 py-2.5 mono font-semibold" style="color: var(--ink-1);">{DATA_AUDIT_DATE}</td>
+              <td class="px-3.5 py-2.5 font-bold" style="color: var(--ink-1);">IRS Form 2553 / Rev. Proc. 2013-30</td>
+              <td class="px-3.5 py-2.5">Calendar-year deadline March 16, 2026 (75 days for new LLCs); retroactive relief up to 3 yrs + 75 days.</td>
+              <td class="px-3.5 py-2.5">Q1–Q4 CPA Ops &amp; late-election relief checklist.</td>
+            </tr>
+            <tr>
+              <td class="px-3.5 py-2.5 mono font-semibold" style="color: var(--ink-1);">{DATA_AUDIT_DATE}</td>
+              <td class="px-3.5 py-2.5 font-bold" style="color: var(--ink-1);">NY Form CT-6 + NYC 8.85% GCT</td>
+              <td class="px-3.5 py-2.5">Mandatory separate NY state election (Form CT-6) + <strong class="mono">8.85%</strong> NYC General Corporation Tax non-conformity.</td>
+              <td class="px-3.5 py-2.5">Triggers NYC drawer &amp; 8.85% surtax deduction on K-1 profit.</td>
+            </tr>
+            <tr>
+              <td class="px-3.5 py-2.5 mono font-semibold" style="color: var(--ink-1);">{DATA_AUDIT_DATE}</td>
+              <td class="px-3.5 py-2.5 font-bold" style="color: var(--ink-1);">CA Form 100S 1.5% / $800</td>
+              <td class="px-3.5 py-2.5">California FTB taxes S-Corp net income at <strong class="mono">1.5%</strong> with an <strong class="mono">$800</strong> annual minimum franchise tax.</td>
+              <td class="px-3.5 py-2.5">Models incremental 1.5% above existing $800 LLC floor.</td>
+            </tr>
+            <tr>
+              <td class="px-3.5 py-2.5 mono font-semibold" style="color: var(--ink-1);">{DATA_AUDIT_DATE}</td>
+              <td class="px-3.5 py-2.5 font-bold" style="color: var(--ink-1);">DE HB 400 $400</td>
+              <td class="px-3.5 py-2.5">Delaware HB 400 increased the flat annual LLC/entity tax to <strong class="mono">$400/yr</strong> (due June 1).</td>
+              <td class="px-3.5 py-2.5">Updates DE minimum entity cost &amp; $82k break-even threshold.</td>
+            </tr>
+            <tr>
+              <td class="px-3.5 py-2.5 mono font-semibold" style="color: var(--ink-1);">{DATA_AUDIT_DATE}</td>
+              <td class="px-3.5 py-2.5 font-bold" style="color: var(--ink-1);">TN Form FAE 170 6.5% &gt;$50k</td>
+              <td class="px-3.5 py-2.5">Tennessee levies <strong class="mono">6.5%</strong> corporate Excise Tax on net earnings above the $50,000 standard deduction ($100 min).</td>
+              <td class="px-3.5 py-2.5">Flags TN as surtax trap (~$145k sole-prop break-even).</td>
+            </tr>
+            <tr>
+              <td class="px-3.5 py-2.5 mono font-semibold" style="color: var(--ink-1);">{DATA_AUDIT_DATE}</td>
+              <td class="px-3.5 py-2.5 font-bold" style="color: var(--ink-1);">DC Form D-20 8.25%</td>
+              <td class="px-3.5 py-2.5">District of Columbia taxes S-Corp net income at <strong class="mono">8.25%</strong> Corporate Franchise Tax ($250 minimum).</td>
+              <td class="px-3.5 py-2.5">Models full 8.25% entity drag on Form D-20 distributions.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="sheet space-y-3">
+      <h2 class="text-lg font-bold" style="color: var(--ink-1);">4. Privacy, Independence &amp; Contact</h2>
+      <p class="text-sm leading-relaxed" style="color: var(--ink-2);">
+        All salary, profit, and tax calculations run locally inside your browser — we never require an account or store your income figures on a server. Some outbound links to payroll, banking, or formation platforms (Gusto, Collective, Mercury, Northwest Registered Agent, TurboTax Business) are partner links that help keep {SITE.name} free; they never influence our IRS math or “Stay LLC” verdicts.
+      </p>
+      <p class="text-sm leading-relaxed" style="color: var(--ink-2);">
+        Spotted a 2026 state franchise tax update or want to suggest a profession benchmark? Email our research desk at{' '}
+        <a href={`mailto:${SITE.email}`} class="font-bold underline" style="color: var(--cobalt);">
+          {SITE.email}
+        </a>.
+      </p>
+      <div class="pt-2 flex flex-wrap gap-2">
+        <a href="/#calculator" class="btn-primary px-4 py-2 text-xs">Open 2026 Calculator →</a>
+        <a href="/compare/" class="btn-secondary px-4 py-2 text-xs">Compare Entities &amp; Stacks</a>
+        <a href="/states/" class="btn-secondary px-4 py-2 text-xs">Browse 51 States</a>
+        <a href="/salary/" class="btn-secondary px-4 py-2 text-xs">Salary Benchmarks</a>
+        <a href="/embed/" class="btn-secondary px-4 py-2 text-xs">Free Embed Widget &lt;/&gt;</a>
+      </div>
+    </section>
+  </article>
+</BaseLayout>

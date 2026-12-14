@@ -1,0 +1,295 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import { SITE } from '../../config/site';
+import {
+  TAX_GUIDES,
+  IRS_2026,
+  DATA_AUDIT_DATE,
+  fmtUsd,
+} from '../../data/scorp-tax';
+
+const faqs = [
+  {
+    q: 'Are these S-Corp guides updated for 2026 IRS thresholds?',
+    a: `Yes. Every figure is anchored to 2026 IRS parameters (${DATA_AUDIT_DATE}): the ${fmtUsd(IRS_2026.ssWageBase)} Social Security wage base, Section 199A QBI thresholds (${fmtUsd(IRS_2026.qbiThresholdSingle)} Single / ${fmtUsd(IRS_2026.qbiThresholdMfj)} MFJ), March 16, 2026 Form 2553 deadline, and current 51-jurisdiction state entity tax rates.`,
+  },
+  {
+    q: 'Which guide should I read first if I am deciding whether to elect S-Corp?',
+    a: 'Start with "When Is an S-Corp Actually Worth It in 2026?" to confirm your net profit clears your state’s true break-even floor ($75k in TX/FL, $95k in CA, $145k+ in TN/DC/NYC), then read "IRS Reasonable Salary Rules (2026)" to pick a defensible W-2 ratio.',
+  },
+  {
+    q: 'What if I already missed the March 16, 2026 Form 2553 deadline?',
+    a: 'Read our Form 2553 & Rev. Proc. 2013-30 guide. Eligible LLCs can file a retroactive late S-Corp election up to 3 years and 75 days late with reasonable cause, provided you run catch-up W-2 payroll before December 31.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: SITE.name, item: `${SITE.url}/` },
+      { '@type': 'ListItem', position: 2, name: 'Tax Guides', item: `${SITE.url}/tax-guides/` },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: '2026 S-Corp Tax Guides & Compliance Playbooks',
+    numberOfItems: TAX_GUIDES.length,
+    itemListElement: TAX_GUIDES.map((g, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      name: g.title,
+      url: `${SITE.url}/tax-guides/${g.slug}/`,
+    })),
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+
+const IRS_KEY_THRESHOLDS = [
+  {
+    metric: 'Social Security (OASDI) Wage Cap',
+    value: fmtUsd(IRS_2026.ssWageBase),
+    rule: '12.4% OASDI stops at $184,500 across combined W-2 and Schedule SE earnings.',
+  },
+  {
+    metric: 'Self-Employment Tax Rate',
+    value: '15.3% on 92.35%',
+    rule: '12.4% Social Security + 2.9% Medicare (+0.9% Additional Medicare above $200k Single / $250k MFJ).',
+  },
+  {
+    metric: 'Section 199A QBI Thresholds',
+    value: `${fmtUsd(IRS_2026.qbiThresholdSingle)} / ${fmtUsd(IRS_2026.qbiThresholdMfj)}`,
+    rule: 'Single / MFJ taxable income thresholds where W-2 wage caps and SSTB phaseouts begin.',
+  },
+  {
+    metric: 'Form 2553 Filing Deadline',
+    value: 'March 16, 2026',
+    rule: '2 months and 15 days into calendar tax year (or 75 days from new LLC formation; Rev. Proc. 2013-30 for late relief).',
+  },
+  {
+    metric: 'Solo S-Corp Compliance Baseline',
+    value: `${fmtUsd(IRS_2026.defaultComplianceOverhead)}/yr`,
+    rule: '~$600/yr solo W-2 payroll software (e.g., Gusto) + ~$1,200/yr Form 1120-S CPA return + $42/yr max FUTA.',
+  },
+];
+
+const nextSteps = [
+  {
+    href: '/#calculator',
+    label: 'Interactive Tool',
+    title: '2026 S-Corp Split Calculator',
+    desc: 'Model your net profit, reasonable W-2 salary, QBI drag, and quarterly schedule.',
+  },
+  {
+    href: '/states/',
+    label: '51-State Matrix',
+    title: 'State S-Corp Entity Surtaxes',
+    desc: 'Compare entity tax rates, minimum fees, and break-even floors across all 51 jurisdictions.',
+  },
+  {
+    href: '/salary/',
+    label: 'IRS Benchmarks',
+    title: '12 Profession Reasonable Salaries',
+    desc: 'Check BLS wage medians and SSTB status for your exact 1099 profession.',
+  },
+];
+---
+
+<BaseLayout
+  title="2026 S-Corp Tax Guides: Break-Even & QBI | ScorpSplit"
+  description="Six 2026 S-Corp tax guides with worked IRS math: break-even thresholds, reasonable salary audit defense, 20% QBI drag, Form 2553, and state surtax traps."
+  canonical={`${SITE.url}/tax-guides/`}
+  pageType="guides-index"
+  nextSteps={nextSteps}
+  jsonLd={jsonLd}
+>
+  <div class="min-h-screen" style="background: var(--bg-snow, #FAF9F6); color: var(--ink-1, #18181B);">
+    <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 space-y-8">
+      <!-- Breadcrumb & Hero -->
+      <section data-track-sec="guides_hero" class="space-y-5">
+        <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-xs font-medium" style="color: var(--ink-2, #57534E);">
+          <a href="/" class="hover:underline">Home</a>
+          <span aria-hidden="true">/</span>
+          <span style="color: var(--ink-1, #18181B);" class="font-semibold">Tax Guides</span>
+        </nav>
+
+        <div class="rounded-2xl p-6 sm:p-8 border space-y-5" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold" style="background: rgba(37,99,235,0.1); color: var(--cobalt, #2563EB);">
+              {TAX_GUIDES.length} Field-Verified 2026 Playbooks
+            </span>
+            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold font-mono tabular-nums" style="background: var(--bg-well, #F2F0EB); color: var(--ink-2, #57534E);">
+              Audited {DATA_AUDIT_DATE}
+            </span>
+          </div>
+
+          <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight" style="color: var(--ink-1, #18181B);">
+            2026 S-Corp Tax Guides &amp; Compliance Playbooks
+          </h1>
+
+          <p class="max-w-3xl text-sm sm:text-base leading-relaxed" style="color: var(--ink-2, #57534E);">
+            Decisive, number-backed S-Corp tax playbooks written for solo US consultants, freelancers, and LLC owners. Every guide cites exact 2026 IRS limits (<strong class="font-mono tabular-nums" style="color: var(--ink-1, #18181B);">{fmtUsd(IRS_2026.ssWageBase)}</strong> Social Security cap, <strong class="font-mono tabular-nums" style="color: var(--ink-1, #18181B);">{fmtUsd(IRS_2026.qbiThresholdSingle)}</strong> QBI threshold, <strong style="color: var(--ink-1, #18181B);">March 16, 2026</strong> Form 2553 deadline) and tells you clearly when to skip an S-Corp.
+          </p>
+
+          <div class="flex flex-wrap items-center gap-2.5 pt-1">
+            <a
+              href="/#calculator"
+              class="btn-primary px-4 py-2.5 text-xs"
+            >
+              Open 2026 Split Calculator →
+            </a>
+            <a
+              href="/states/"
+              class="btn-secondary px-4 py-2.5 text-xs"
+            >
+              51 State Surtax Rules
+            </a>
+            <a
+              href="/salary/"
+              class="btn-secondary px-4 py-2.5 text-xs"
+            >
+              12 BLS Salary Benchmarks
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6 Guides Grid -->
+      <section data-track-sec="guides_grid" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        {TAX_GUIDES.map((guide, index) => (
+          <a
+            href={`/tax-guides/${guide.slug}/`}
+            class="group rounded-2xl p-6 border flex flex-col justify-between gap-4 transition hover:-translate-y-0.5"
+            style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+          >
+            <div class="space-y-3">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold" style="background: rgba(37,99,235,0.08); color: var(--cobalt, #2563EB);">
+                  {guide.category}
+                </span>
+                <span class="font-mono text-[11px] tabular-nums" style="color: var(--ink-2, #57534E);">
+                  {String(index + 1).padStart(2, '0')} · {guide.readTime} · {guide.updatedAt}
+                </span>
+              </div>
+
+              <h2 class="text-lg font-bold leading-snug group-hover:underline" style="color: var(--ink-1, #18181B);">
+                {guide.title}
+              </h2>
+
+              <p class="text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2, #57534E);">
+                {guide.description}
+              </p>
+
+              <div class="rounded-xl p-3 text-xs leading-relaxed" style="background: var(--bg-well, #F2F0EB); color: var(--ink-2, #57534E);">
+                <strong style="color: var(--ink-1, #18181B);">Data Basis: </strong>
+                {guide.proofSummary}
+              </div>
+            </div>
+
+            <div class="pt-3 border-t flex items-center justify-between text-xs font-bold" style="border-color: var(--divider, #E7E5E0); color: var(--cobalt, #2563EB);">
+              <span>Read Full Guide</span>
+              <span class="transition group-hover:translate-x-0.5">→</span>
+            </div>
+          </a>
+        ))}
+      </section>
+
+      <!-- 2026 IRS Key Reference Strip -->
+      <section data-track-sec="guides_reference" class="rounded-2xl p-6 sm:p-8 border space-y-5" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+        <div class="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+              2026 IRS S-Corp Key Thresholds &amp; Quarterly Dates
+            </h2>
+            <p class="mt-1 text-xs sm:text-sm" style="color: var(--ink-2, #57534E);">
+              Single source of truth used across every ScorpSplit calculator, state matrix, and guide.
+            </p>
+          </div>
+          <a href="/#calculator" class="btn-primary px-4 py-2 text-xs shrink-0">
+            Test Your Profit in Calculator →
+          </a>
+        </div>
+
+        <div class="overflow-x-auto rounded-xl border" style="border-color: var(--divider, #E7E5E0);">
+          <table class="w-full text-left border-collapse text-xs sm:text-[13px]">
+            <thead>
+              <tr class="border-b text-[11px] uppercase tracking-wider" style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0); color: var(--ink-2, #57534E);">
+                <th class="py-3 pl-4 pr-3 font-bold">2026 IRS Parameter</th>
+                <th class="py-3 px-3 font-bold">Statutory Figure</th>
+                <th class="py-3 pl-3 pr-4 font-bold">Why It Moves Your Break-Even</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+              {IRS_KEY_THRESHOLDS.map((row) => (
+                <tr>
+                  <td class="py-3 pl-4 pr-3 font-bold" style="color: var(--ink-1, #18181B);">{row.metric}</td>
+                  <td class="py-3 px-3 mono font-bold whitespace-nowrap" style="color: var(--cobalt, #2563EB);">{row.value}</td>
+                  <td class="py-3 pl-3 pr-4 leading-relaxed" style="color: var(--ink-2, #57534E);">{row.rule}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {IRS_2026.quarterlyDates.map((q) => (
+            <div class="rounded-xl p-3.5" style="background: var(--bg-well, #F2F0EB);">
+              <div class="font-mono text-xs font-bold" style="color: var(--cobalt, #2563EB);">{q.quarter} 2026</div>
+              <div class="mt-1 text-sm font-bold" style="color: var(--ink-1, #18181B);">{q.dueDate}</div>
+              <div class="mt-0.5 text-[11px]" style="color: var(--ink-2, #57534E);">Period: {q.period}</div>
+            </div>
+          ))}
+        </div>
+
+        <div class="pt-3 border-t space-y-2.5" style="border-color: var(--divider, #E7E5E0);">
+          <h3 class="text-sm font-bold" style="color: var(--ink-1, #18181B);">
+            4-Step Action Sequence Before Filing Form 2553
+          </h3>
+          <ul class="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs leading-relaxed" style="color: var(--ink-2, #57534E);">
+            <li class="rounded-xl p-3" style="background: var(--bg-well, #F2F0EB);">
+              <strong class="block mb-0.5" style="color: var(--ink-1, #18181B);">1. Verify state break-even floor</strong>
+              Confirm net Schedule C profit clears $75k (TX/FL/WA), $95k (CA), or $220k+ (NYC) after $1,800 compliance overhead.
+            </li>
+            <li class="rounded-xl p-3" style="background: var(--bg-well, #F2F0EB);">
+              <strong class="block mb-0.5" style="color: var(--ink-1, #18181B);">2. Lock in BLS reasonable W-2 pay</strong>
+              Benchmark your occupation’s median wage and avoid sub-28% officer pay that triggers <code>Form 1120-S</code> audit review.
+            </li>
+            <li class="rounded-xl p-3" style="background: var(--bg-well, #F2F0EB);">
+              <strong class="block mb-0.5" style="color: var(--ink-1, #18181B);">3. Submit Form 2553 (and state CT-6 if NY)</strong>
+              Fax <code>Form 2553</code> with confirmation receipt by March 16, 2026 or invoke <code>Rev. Proc. 2013-30</code> late relief.
+            </li>
+            <li class="rounded-xl p-3" style="background: var(--bg-well, #F2F0EB);">
+              <strong class="block mb-0.5" style="color: var(--ink-1, #18181B);">4. Automate W-2 payroll &amp; Q1–Q4 reserves</strong>
+              Run automated W-2 payroll for <code>Form 941</code>/<code>Form 940</code> filings and separate <code>Form 1040-ES</code> tax vaults.
+            </li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- FAQs -->
+      <section data-track-sec="guides_faq" class="rounded-2xl p-6 sm:p-8 border space-y-5" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+        <h2 class="text-lg sm:text-xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+          2026 S-Corp Guide FAQ
+        </h2>
+        <div class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+          {faqs.map((f) => (
+            <div class="py-4 first:pt-0 last:pb-0">
+              <h3 class="text-sm sm:text-base font-bold" style="color: var(--ink-1, #18181B);">{f.q}</h3>
+              <p class="mt-1.5 text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2, #57534E);">{f.a}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+    </div>
+  </div>
+</BaseLayout>

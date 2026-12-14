@@ -1,0 +1,1214 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import EmailSplitCapture from '../../components/EmailSplitCapture.astro';
+import MicroFeedbackBar from '../../components/MicroFeedbackBar.astro';
+import { SITE } from '../../config/site';
+import {
+  COMPARISON_PAGES,
+  DATA_AUDIT_DATE,
+  IRS_2026,
+  SCORP_PARTNERS,
+  calculateScorpSplit,
+  fmtUsd,
+  type ComparisonPageSpec,
+} from '../../data/scorp-tax';
+
+export function getStaticPaths() {
+  return COMPARISON_PAGES.map((comp) => ({
+    params: { slug: comp.slug },
+    props: { comp },
+  }));
+}
+
+interface Props {
+  comp: ComparisonPageSpec;
+}
+
+const { comp } = Astro.props;
+
+// Guarantee rendered <title> <= 60 chars even with BaseLayout's " | ScorpSplit" rule (appends +13 if len <= 52 and no "ScorpSplit")
+const TITLE_OVERRIDES: Record<string, string> = {
+  'scorp-vs-ccorp-solo-founder': 'S-Corp vs C-Corp for Solo Founders (2026): Real Tax Math',
+  'nyc-llc-vs-scorp-885-trap': 'NYC LLC vs S-Corp 2026: 8.85% GCT Tax Trap',
+};
+const pageTitle = TITLE_OVERRIDES[comp.slug] || comp.metaTitle;
+const pageDescription =
+  comp.metaDesc.length <= 156 ? comp.metaDesc : comp.metaDesc.slice(0, 155).replace(/\s+\S*$/, '') + '…';
+
+const computedScenarios = comp.scenarios.map((sc) => {
+  const w2 = Math.round(sc.profit * 0.42);
+  const res = calculateScorpSplit({
+    netProfit: sc.profit,
+    w2Salary: w2,
+    stateCode: sc.stateCode,
+    nycResident: Boolean(sc.nyc),
+  });
+  const calcHref = `/?p=${sc.profit}&w=${w2}&st=${sc.stateCode}${sc.nyc ? '&nyc=1' : ''}#calculator`;
+  return { sc, w2, res, calcHref };
+});
+
+const heroScenario = computedScenarios[0];
+const primaryPartner = SCORP_PARTNERS.find((p) => p.slug === comp.recommendedPartnerSlug) || SCORP_PARTNERS[0];
+const secondaryPartner = SCORP_PARTNERS.find((p) => p.slug === comp.secondaryPartnerSlug) || SCORP_PARTNERS[1];
+const secondaryPartnerPitch =
+  (comp as ComparisonPageSpec & { secondaryPartnerPitch?: string }).secondaryPartnerPitch || secondaryPartner.desc;
+
+const fmtSigned = (n: number) => (n > 0 ? `+${fmtUsd(n)}` : fmtUsd(n));
+
+// Live Interactive Comparison Simulator SSR defaults (matches client-side script 1:1)
+const isGustoCollective = comp.slug === 'gusto-vs-collective-scorp';
+const SIM_DEFAULT_PROFIT = 140000;
+const SIM_DEFAULT_HOURLY = 125;
+const SIM_DEFAULT_W2_PCT = 42;
+const SIM_DEFAULT_W2 = Math.round((SIM_DEFAULT_PROFIT * SIM_DEFAULT_W2_PCT) / 100);
+const GUSTO_DIY_COST = 1860;
+const COLLECTIVE_COST = 4188;
+const COLLECTIVE_HOURS = 25;
+
+// Case A: Gusto DIY vs Collective initial state
+const gcGustoInit = calculateScorpSplit({
+  netProfit: SIM_DEFAULT_PROFIT,
+  w2Salary: SIM_DEFAULT_W2,
+  stateCode: 'TX',
+  annualOverhead: GUSTO_DIY_COST,
+});
+const gcCollectiveInit = calculateScorpSplit({
+  netProfit: SIM_DEFAULT_PROFIT,
+  w2Salary: SIM_DEFAULT_W2,
+  stateCode: 'TX',
+  annualOverhead: COLLECTIVE_COST,
+});
+const gcCashDiffInit = COLLECTIVE_COST - GUSTO_DIY_COST; // $2,328/yr
+const gcTimeValueInit = COLLECTIVE_HOURS * SIM_DEFAULT_HOURLY; // $3,125/yr
+const gcNetTimeDeltaInit = gcTimeValueInit - gcCashDiffInit; // +$797/yr
+const gcCollectiveWinsInit = gcCollectiveInit.netAnnualSavings >= 1500 && gcNetTimeDeltaInit > 0;
+const gcInitialCalcHref = `/?p=${SIM_DEFAULT_PROFIT}&w=${SIM_DEFAULT_W2}&st=TX&ov=${gcCollectiveWinsInit ? COLLECTIVE_COST : GUSTO_DIY_COST}#calculator`;
+
+// Case B: Other 5 comparisons initial state
+function buildOtherMatchupInitial() {
+  const profit = SIM_DEFAULT_PROFIT;
+  const w2 = SIM_DEFAULT_W2;
+  if (comp.slug === 'texas-vs-california-scorp') {
+    const tx = calculateScorpSplit({ netProfit: profit, w2Salary: w2, stateCode: 'TX' });
+    const ca = calculateScorpSplit({ netProfit: profit, w2Salary: w2, stateCode: 'CA' });
+    const gap = tx.netAnnualSavings - ca.netAnnualSavings;
+    return {
+      leftTitle: comp.leftName,
+      leftValue: `${fmtSigned(tx.netAnnualSavings)}/yr net`,
+      leftSub: `$0 TX entity surtax · 5-Yr: ${fmtSigned(tx.fiveYearSavings)}`,
+      rightTitle: comp.rightName,
+      rightValue: `${fmtSigned(ca.netAnnualSavings)}/yr net`,
+      rightSub: `CA 1.5% FTB incremental surtax: -${fmtUsd(ca.stateScorpSurtax)}/yr`,
+      winnerPill: gap > 0 ? `TEXAS LEADS BY +${fmtUsd(gap)}/yr` : 'TIED ON INCREMENTAL SURTAX',
+      winnerTone: ca.netAnnualSavings >= 2500 ? 'sage' : 'amber',
+      summaryNote: `5-year TX vs CA entity-tax gap: ${fmtUsd(gap * 5)} (before CA personal income tax).`,
+      calcHref: `/?p=${profit}&w=${w2}&st=CA#calculator`,
+    };
+  }
+  if (comp.slug === 'nyc-llc-vs-scorp-885-trap') {
+    const nyc = calculateScorpSplit({ netProfit: profit, w2Salary: w2, stateCode: 'NY', nycResident: true });
+    const nyOut = calculateScorpSplit({ netProfit: profit, w2Salary: w2, stateCode: 'NY', nycResident: false });
+    return {
+      leftTitle: comp.leftName,
+      leftValue: `Avoids ${fmtUsd(nyc.nycScorpSurtax)}/yr GCT`,
+      leftSub: 'NYC 4% UBT (credit to $135k) vs 8.85% S-Corp GCT',
+      rightTitle: comp.rightName,
+      rightValue: `${fmtSigned(nyc.netAnnualSavings)}/yr net`,
+      rightSub: `NYC 8.85% GCT: -${fmtUsd(nyc.nycScorpSurtax)}/yr (Outside NYC: ${fmtSigned(nyOut.netAnnualSavings)}/yr)`,
+      winnerPill:
+        nyc.netAnnualSavings <= 0
+          ? `WINNER: STAY NYC LLC (AVOIDS ${fmtUsd(Math.abs(nyc.netAnnualSavings))}/yr LOSS)`
+          : nyc.netAnnualSavings < 2500
+            ? `BORDERLINE IN NYC (${fmtSigned(nyc.netAnnualSavings)}/yr)`
+            : `NYC S-CORP POSITIVE (${fmtSigned(nyc.netAnnualSavings)}/yr)`,
+      winnerTone: nyc.netAnnualSavings <= 0 ? 'rose' : nyc.netAnnualSavings < 2500 ? 'amber' : 'sage',
+      summaryNote: `At ${fmtUsd(profit)} profit (${SIM_DEFAULT_W2_PCT}% W-2), NYC GCT costs ${fmtUsd(nyc.nycScorpSurtax)}/yr on ${fmtUsd(nyc.distributions)} K-1 profit.`,
+      calcHref: `/?p=${profit}&w=${w2}&st=NY&nyc=1#calculator`,
+    };
+  }
+  if (comp.slug === 'scorp-vs-ccorp-solo-founder') {
+    const sc = calculateScorpSplit({ netProfit: profit, w2Salary: w2, stateCode: 'TX' });
+    const ccorpDoubleTax = Math.round(sc.distributions * (0.21 + 0.79 * 0.15));
+    const scorpSingleTax = Math.round(sc.distributions * sc.estimatedMarginalRate * 0.8);
+    const doubleTaxGap = Math.max(0, ccorpDoubleTax - scorpSingleTax);
+    return {
+      leftTitle: comp.leftName,
+      leftValue: `${fmtSigned(sc.netAnnualSavings)}/yr FICA net`,
+      leftSub: `Single-layer tax on ${fmtUsd(sc.distributions)} K-1 (~${fmtUsd(scorpSingleTax)}/yr)`,
+      rightTitle: comp.rightName,
+      rightValue: `-${fmtUsd(ccorpDoubleTax)}/yr double tax`,
+      rightSub: `21% corp + 15% dividend layer (+${fmtUsd(doubleTaxGap)}/yr extra drag vs S-Corp)`,
+      winnerPill: `WINNER: S-CORP CASHFLOW (+${fmtUsd(doubleTaxGap)}/yr vs C-Corp)`,
+      winnerTone: 'sage',
+      summaryNote: `Distributed profits pay ~32.85% combined in a C-Corp vs single-layer pass-through in an S-Corp. Pick C-Corp only for VC or QSBS.`,
+      calcHref: `/?p=${profit}&w=${w2}&st=TX#calculator`,
+    };
+  }
+  const stCode = comp.slug === 'sole-proprietor-vs-scorp' ? 'FL' : 'TX';
+  const res = calculateScorpSplit({ netProfit: profit, w2Salary: w2, stateCode: stCode });
+  return {
+    leftTitle: comp.leftName,
+    leftValue: `${fmtUsd(res.solePropSeTax)}/yr SE tax`,
+    leftSub: '$0 payroll/CPA overhead · 0% FICA saved',
+    rightTitle: comp.rightName,
+    rightValue: `${fmtSigned(res.netAnnualSavings)}/yr net saved`,
+    rightSub: `Gross FICA +${fmtUsd(res.grossFicaSavings)} · 5-Yr: ${fmtSigned(res.fiveYearSavings)}`,
+    winnerPill:
+      res.netAnnualSavings >= 2500
+        ? `WINNER: S-CORP (${fmtSigned(res.netAnnualSavings)}/yr)`
+        : res.netAnnualSavings > 0
+          ? `BORDERLINE (${fmtSigned(res.netAnnualSavings)}/yr)`
+          : `WINNER: STAY ${comp.slug === 'sole-proprietor-vs-scorp' ? 'SOLE PROP' : 'LLC'}`,
+    winnerTone: res.netAnnualSavings >= 2500 ? 'sage' : res.netAnnualSavings > 0 ? 'amber' : 'rose',
+    summaryNote: `Includes $1,800/yr solo payroll + Form 1120-S overhead and ${fmtUsd(res.qbiTaxDrag)} QBI interaction (${stCode} baseline).`,
+    calcHref: `/?p=${profit}&w=${w2}&st=${stCode}#calculator`,
+  };
+}
+const otherSimInit = buildOtherMatchupInitial();
+const toneBadgeStyle = (tone: string) =>
+  tone === 'sage'
+    ? 'background: rgba(21,128,61,0.12); color: var(--sage, #15803D);'
+    : tone === 'amber'
+      ? 'background: rgba(217,119,6,0.14); color: var(--amber, #D97706);'
+      : 'background: rgba(220,38,38,0.12); color: var(--rose, #DC2626);';
+
+const peerComparisons = COMPARISON_PAGES.filter((c) => c.slug !== comp.slug);
+
+const keyTakeaways = [
+  `2026 Winner-First Verdict: ${comp.overallWinnerName}.`,
+  `All worked numbers apply the ${fmtUsd(IRS_2026.ssWageBase)} Social Security wage cap, 20% Section 199A QBI rules, and ${fmtUsd(IRS_2026.defaultComplianceOverhead)}/yr solo payroll + Form 1120-S overhead.`,
+  `${comp.matrix[0].metric}: ${comp.matrix[0].edge === 'left' ? comp.leftName : comp.matrix[0].edge === 'right' ? comp.rightName : 'Both options'} — ${comp.matrix[0].edge === 'left' ? comp.matrix[0].left : comp.matrix[0].right}.`,
+  `2026 IRS Form 2553 deadline: ${IRS_2026.form2553Deadline} (late elections can request Rev. Proc. 2013-30 relief).`,
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: comp.h1,
+    description: pageDescription,
+    url: `${SITE.url}/compare/${comp.slug}/`,
+    dateModified: '2026-04-01',
+    author: { '@type': 'Organization', name: SITE.name, url: `${SITE.url}/` },
+    publisher: { '@type': 'Organization', name: SITE.name, url: `${SITE.url}/` },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: SITE.name, item: `${SITE.url}/` },
+      { '@type': 'ListItem', position: 2, name: 'Comparisons', item: `${SITE.url}/compare/` },
+      { '@type': 'ListItem', position: 3, name: `${comp.leftName} vs ${comp.rightName}`, item: `${SITE.url}/compare/${comp.slug}/` },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: comp.faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+
+const nextSteps = [
+  {
+    href: heroScenario ? heroScenario.calcHref : '/#calculator',
+    label: 'Full Calculator',
+    title: 'Customize This Exact Scenario',
+    desc: 'Adjust profit, W-2 ratio, QBI toggle, and compliance overhead in real time.',
+  },
+  {
+    href: '/states/',
+    label: '51-State Matrix',
+    title: 'Check Your Home State Surtax',
+    desc: 'Compare TX, FL, CA, IL, NY, NYC, TN, and D.C. entity rules side by side.',
+  },
+  {
+    href: '/compare/',
+    label: 'All 6 Matchups',
+    title: 'Browse All 2026 S-Corp Comparisons',
+    desc: 'Review LLC vs S-Corp, Gusto vs Collective, C-Corp, and state showdowns.',
+  },
+];
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDescription}
+  canonical={`${SITE.url}/compare/${comp.slug}/`}
+  pageType="compare-detail"
+  nextSteps={nextSteps}
+  jsonLd={jsonLd}
+>
+  <div class="min-h-screen" style="background: var(--bg-snow, #FAF9F6); color: var(--ink-1, #18181B);">
+    <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 space-y-8">
+      <!-- Breadcrumb & Hero -->
+      <section data-track-sec={`compare_hero_${comp.slug}`} class="space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3 text-xs font-medium" style="color: var(--ink-2, #57534E);">
+          <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1.5">
+            <a href="/" class="hover:underline">Home</a>
+            <span aria-hidden="true">/</span>
+            <a href="/compare/" class="hover:underline">Comparisons</a>
+            <span aria-hidden="true">/</span>
+            <span style="color: var(--ink-1, #18181B);" class="font-semibold">{comp.category}</span>
+          </nav>
+          <span class="font-mono text-[11px] tabular-nums" style="color: var(--ink-2, #57534E);">
+            Audited {DATA_AUDIT_DATE} · 2026 IRS Schedule
+          </span>
+        </div>
+
+        <div
+          class="rounded-2xl p-6 sm:p-8 border space-y-5"
+          style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+        >
+          <div class="flex flex-wrap items-center gap-2">
+            <span
+              class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+              style="background: rgba(37,99,235,0.1); color: var(--cobalt, #2563EB);"
+            >
+              {comp.category}
+            </span>
+            <span
+              class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+              style="background: var(--bg-well, #F2F0EB); color: var(--ink-2, #57534E);"
+            >
+              {comp.leftName} vs {comp.rightName}
+            </span>
+          </div>
+
+          <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight" style="color: var(--ink-1, #18181B);">
+            {comp.h1}
+          </h1>
+
+          <p class="max-w-3xl text-sm sm:text-base leading-relaxed" style="color: var(--ink-2, #57534E);">
+            {comp.subtitle}
+          </p>
+
+          <!-- Winner-First Hero Verdict Card -->
+          <div
+            class="rounded-2xl p-5 sm:p-6 border space-y-3"
+            style="background: rgba(21,128,61,0.06); border-color: rgba(21,128,61,0.28);"
+          >
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span
+                class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wider"
+                style="background: rgba(21,128,61,0.14); color: var(--sage, #15803D);"
+              >
+                2026 Winner-First Verdict
+              </span>
+              <span class="font-mono text-xs font-semibold tabular-nums" style="color: var(--ink-2, #57534E);">
+                SS Cap {fmtUsd(IRS_2026.ssWageBase)} · Overhead {fmtUsd(IRS_2026.defaultComplianceOverhead)}/yr
+              </span>
+            </div>
+            <div class="text-lg sm:text-xl font-extrabold tracking-tight" style="color: var(--ink-1, #18181B);">
+              Winner: {comp.overallWinnerName}
+            </div>
+            <p class="text-xs sm:text-sm leading-relaxed" style="color: var(--ink-1, #18181B);">
+              {comp.overallWinnerSummary}
+            </p>
+            <div class="pt-1 flex flex-wrap items-center gap-3">
+              <a
+                href={heroScenario ? heroScenario.calcHref : '/#calculator'}
+                class="spring-press inline-flex items-center justify-center rounded-xl px-4 py-2 text-xs font-bold transition"
+                style="background: var(--cobalt, #2563EB); color: #FFFFFF;"
+              >
+                Test This Matchup in Calculator →
+              </a>
+              <a
+                href={`/api/go?p=${primaryPartner.slug}&pos=compare_${comp.slug}`}
+                target="_blank"
+                rel="sponsored nofollow noopener noreferrer"
+                class="spring-press inline-flex items-center justify-center rounded-xl px-4 py-2 text-xs font-bold border transition"
+                style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); color: var(--ink-1, #18181B);"
+              >
+                Recommended Stack: {primaryPartner.name} →
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Live Interactive Comparison Simulator -->
+      <section
+        id="compare-sim"
+        data-track-sec={`compare_sim_${comp.slug}`}
+        data-comp-slug={comp.slug}
+        data-left-name={comp.leftName}
+        data-right-name={comp.rightName}
+        class="rounded-2xl p-6 sm:p-8 border space-y-5"
+        style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--cobalt, #2563EB);">
+              Live 2026 Interactive Simulator
+            </div>
+            <h2 class="mt-0.5 text-lg sm:text-xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+              {isGustoCollective
+                ? 'Gusto DIY ($1,860/yr) vs. Collective ($4,188/yr): Cash & Time ROI'
+                : `Test ${comp.leftName} vs. ${comp.rightName} With Your Profit`}
+            </h2>
+          </div>
+          <span
+            id="comp-sim-winner-pill"
+            class="inline-flex items-center rounded-full px-3 py-1 text-xs font-bold font-mono"
+            style={
+              isGustoCollective
+                ? toneBadgeStyle('sage')
+                : toneBadgeStyle(otherSimInit.winnerTone)
+            }
+          >
+            {isGustoCollective
+              ? gcCollectiveWinsInit
+                ? 'NET WINNER: COLLECTIVE (TIME ROI)'
+                : 'NET WINNER: GUSTO DIY + CPA'
+              : otherSimInit.winnerPill}
+          </span>
+        </div>
+
+        {isGustoCollective ? (
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <!-- Sliders -->
+            <div class="lg:col-span-5 rounded-xl p-5 space-y-5" style="background: var(--bg-well, #F2F0EB);">
+              <div>
+                <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                  <label for="gc-profit-slider" style="color: var(--ink-1, #18181B);">Annual Net Business Profit</label>
+                  <span id="gc-profit-val" class="font-mono text-sm font-bold tabular-nums" style="color: var(--cobalt, #2563EB);">
+                    {fmtUsd(SIM_DEFAULT_PROFIT)}
+                  </span>
+                </div>
+                <input
+                  id="gc-profit-slider"
+                  name="comp_net_profit"
+                  type="range"
+                  min="60000"
+                  max="350000"
+                  step="5000"
+                  value={SIM_DEFAULT_PROFIT}
+                  class="w-full accent-blue-600 cursor-pointer"
+                />
+                <div class="flex justify-between text-[11px] font-mono tabular-nums mt-1" style="color: var(--ink-2, #57534E);">
+                  <span>$60k</span>
+                  <span>$184.5k SS Cap</span>
+                  <span>$350k</span>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                  <label for="gc-hourly-slider" style="color: var(--ink-1, #18181B);">Your Billable Hourly Rate</label>
+                  <span id="gc-hourly-val" class="font-mono text-sm font-bold tabular-nums" style="color: var(--ink-1, #18181B);">
+                    ${SIM_DEFAULT_HOURLY}/hr
+                  </span>
+                </div>
+                <input
+                  id="gc-hourly-slider"
+                  name="comp_hourly_rate"
+                  type="range"
+                  min="50"
+                  max="300"
+                  step="5"
+                  value={SIM_DEFAULT_HOURLY}
+                  class="w-full accent-blue-600 cursor-pointer"
+                />
+                <div class="flex justify-between text-[11px] font-mono tabular-nums mt-1" style="color: var(--ink-2, #57534E);">
+                  <span>$50/hr</span>
+                  <span>$93/hr Time Break-Even</span>
+                  <span>$300/hr</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Outputs -->
+            <div class="lg:col-span-7 flex flex-col justify-between gap-4">
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="rounded-xl p-4 border" style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0);">
+                  <div class="text-[11px] font-semibold" style="color: var(--ink-2, #57534E);">Cash Difference</div>
+                  <div id="gc-cash-diff" class="mt-1 font-mono text-lg sm:text-xl font-extrabold tabular-nums" style="color: var(--sage, #15803D);">
+                    +$2,328/yr
+                  </div>
+                  <div id="gc-gusto-net" class="mt-1 text-[11px] leading-snug" style="color: var(--ink-2, #57534E);">
+                    Gusto saves $2,328/yr cash (Net S-Corp: {fmtSigned(gcGustoInit.netAnnualSavings)}/yr)
+                  </div>
+                </div>
+
+                <div class="rounded-xl p-4 border" style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0);">
+                  <div class="text-[11px] font-semibold" style="color: var(--ink-2, #57534E);">Collective 25-hr Value</div>
+                  <div id="gc-time-val" class="mt-1 font-mono text-lg sm:text-xl font-extrabold tabular-nums" style="color: var(--cobalt, #2563EB);">
+                    {fmtUsd(gcTimeValueInit)}/yr
+                  </div>
+                  <div id="gc-collective-net" class="mt-1 text-[11px] leading-snug" style="color: var(--ink-2, #57534E);">
+                    25 hrs × ${SIM_DEFAULT_HOURLY}/hr (Net S-Corp: {fmtSigned(gcCollectiveInit.netAnnualSavings)}/yr)
+                  </div>
+                </div>
+
+                <div class="rounded-xl p-4 border" style="background: rgba(21,128,61,0.05); border-color: rgba(21,128,61,0.24);">
+                  <div class="text-[11px] font-semibold" style="color: var(--ink-2, #57534E);">Net Effective Winner</div>
+                  <div
+                    id="gc-effective-winner"
+                    class="mt-1 font-mono text-base sm:text-lg font-extrabold"
+                    style={gcCollectiveWinsInit ? 'color: var(--cobalt, #2563EB);' : 'color: var(--sage, #15803D);'}
+                  >
+                    {gcCollectiveWinsInit ? 'Collective' : 'Gusto DIY'}
+                  </div>
+                  <div id="gc-effective-sub" class="mt-1 text-[11px] leading-snug" style="color: var(--ink-1, #18181B);">
+                    {gcCollectiveWinsInit
+                      ? `+${fmtUsd(gcNetTimeDeltaInit)}/yr net time-adjusted advantage`
+                      : `Gusto leads by +${fmtUsd(Math.abs(gcNetTimeDeltaInit))}/yr after time value`}
+                  </div>
+                </div>
+              </div>
+
+              <div class="rounded-xl p-4 border flex flex-wrap items-center justify-between gap-3" style="background: rgba(37,99,235,0.05); border-color: rgba(37,99,235,0.2);">
+                <div class="space-y-0.5">
+                  <div class="text-xs font-bold" style="color: var(--ink-1, #18181B);">
+                    Load This Exact Stack Overhead Into Full 3-Tab Calculator
+                  </div>
+                  <span id="comp-sim-calc-meta" class="block text-[11px] font-mono tabular-nums" style="color: var(--ink-2, #57534E);">
+                    {fmtUsd(SIM_DEFAULT_PROFIT)} profit · {fmtUsd(SIM_DEFAULT_W2)} W-2 (42%) · {fmtUsd(gcCollectiveWinsInit ? COLLECTIVE_COST : GUSTO_DIY_COST)}/yr overhead
+                  </span>
+                </div>
+                <a
+                  id="comp-sim-calc-link"
+                  href={gcInitialCalcHref}
+                  class="spring-press inline-flex items-center rounded-xl px-4 py-2.5 text-xs font-bold transition"
+                  style="background: var(--cobalt, #2563EB); color: #FFFFFF;"
+                >
+                  Open in Full Calculator →
+                </a>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <!-- Sliders -->
+            <div class="lg:col-span-5 rounded-xl p-5 space-y-5" style="background: var(--bg-well, #F2F0EB);">
+              <div>
+                <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                  <label for="cmp-profit-slider" style="color: var(--ink-1, #18181B);">Annual Net Business Profit</label>
+                  <span id="cmp-profit-val" class="font-mono text-sm font-bold tabular-nums" style="color: var(--cobalt, #2563EB);">
+                    {fmtUsd(SIM_DEFAULT_PROFIT)}
+                  </span>
+                </div>
+                <input
+                  id="cmp-profit-slider"
+                  name="comp_net_profit"
+                  type="range"
+                  min="50000"
+                  max="350000"
+                  step="5000"
+                  value={SIM_DEFAULT_PROFIT}
+                  class="w-full accent-blue-600 cursor-pointer"
+                />
+                <div class="flex justify-between text-[11px] font-mono tabular-nums mt-1" style="color: var(--ink-2, #57534E);">
+                  <span>$50k</span>
+                  <span>$184.5k SS Cap</span>
+                  <span>$350k</span>
+                </div>
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                  <label for="cmp-w2-slider" style="color: var(--ink-1, #18181B);">W-2 Officer Salary Ratio</label>
+                  <span id="cmp-w2-val" class="font-mono text-sm font-bold tabular-nums" style="color: var(--ink-1, #18181B);">
+                    {SIM_DEFAULT_W2_PCT}% ({fmtUsd(SIM_DEFAULT_W2)})
+                  </span>
+                </div>
+                <input
+                  id="cmp-w2-slider"
+                  name="comp_w2_pct"
+                  type="range"
+                  min="35"
+                  max="55"
+                  step="1"
+                  value={SIM_DEFAULT_W2_PCT}
+                  class="w-full accent-blue-600 cursor-pointer"
+                />
+                <div class="flex justify-between text-[11px] font-mono tabular-nums mt-1" style="color: var(--ink-2, #57534E);">
+                  <span>35% Lean</span>
+                  <span>42% Typical</span>
+                  <span>55% Conservative</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Live Outputs -->
+            <div class="lg:col-span-7 flex flex-col justify-between gap-4">
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div class="rounded-xl p-4 border" style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0);">
+                  <div class="text-[11px] font-semibold" style="color: var(--ink-2, #57534E);">{otherSimInit.leftTitle}</div>
+                  <div id="cmp-left-val" class="mt-1 font-mono text-xl sm:text-2xl font-extrabold tabular-nums" style="color: var(--ink-1, #18181B);">
+                    {otherSimInit.leftValue}
+                  </div>
+                  <div id="cmp-left-sub" class="mt-1 text-xs leading-snug" style="color: var(--ink-2, #57534E);">
+                    {otherSimInit.leftSub}
+                  </div>
+                </div>
+
+                <div class="rounded-xl p-4 border" style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0);">
+                  <div class="text-[11px] font-semibold" style="color: var(--ink-2, #57534E);">{otherSimInit.rightTitle}</div>
+                  <div
+                    id="cmp-right-val"
+                    class="mt-1 font-mono text-xl sm:text-2xl font-extrabold tabular-nums"
+                    style={
+                      otherSimInit.winnerTone === 'rose'
+                        ? 'color: var(--rose, #DC2626);'
+                        : otherSimInit.winnerTone === 'amber'
+                          ? 'color: var(--amber, #D97706);'
+                          : 'color: var(--sage, #15803D);'
+                    }
+                  >
+                    {otherSimInit.rightValue}
+                  </div>
+                  <div id="cmp-right-sub" class="mt-1 text-xs leading-snug" style="color: var(--ink-2, #57534E);">
+                    {otherSimInit.rightSub}
+                  </div>
+                </div>
+              </div>
+
+              <div class="rounded-xl p-4 border flex flex-wrap items-center justify-between gap-3" style="background: rgba(37,99,235,0.05); border-color: rgba(37,99,235,0.2);">
+                <div class="space-y-0.5 max-w-md">
+                  <div class="text-xs font-bold" style="color: var(--ink-1, #18181B);">
+                    Run These Exact Numbers in the Full 3-Tab Calculator
+                  </div>
+                  <span id="comp-sim-calc-meta" class="block text-[11px] leading-snug" style="color: var(--ink-2, #57534E);">
+                    {otherSimInit.summaryNote}
+                  </span>
+                </div>
+                <a
+                  id="comp-sim-calc-link"
+                  href={otherSimInit.calcHref}
+                  class="spring-press inline-flex items-center rounded-xl px-4 py-2.5 text-xs font-bold transition"
+                  style="background: var(--cobalt, #2563EB); color: #FFFFFF;"
+                >
+                  Open in Full Calculator →
+                </a>
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <!-- Side-by-Side Comparison Matrix -->
+      <section
+        data-track-sec={`compare_matrix_${comp.slug}`}
+        class="rounded-2xl border overflow-hidden"
+        style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+      >
+        <div class="p-5 sm:p-6 border-b" style="border-color: var(--divider, #E7E5E0);">
+          <h2 class="text-lg sm:text-xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+            Side-by-Side Matrix: {comp.leftName} vs {comp.rightName}
+          </h2>
+          <p class="mt-1 text-xs sm:text-sm" style="color: var(--ink-2, #57534E);">
+            Green cells indicate the clear 2026 tax, cost, or legal advantage on each line item.
+          </p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr
+                class="border-b text-[11px] uppercase tracking-wider font-semibold"
+                style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0); color: var(--ink-2, #57534E);"
+              >
+                <th class="py-3 pl-4 pr-3 sm:pl-6">Metric</th>
+                <th class="py-3 px-3">{comp.leftName}</th>
+                <th class="py-3 px-3">{comp.rightName}</th>
+                <th class="py-3 pl-3 pr-4 sm:pr-6 text-right">Edge</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+              {comp.matrix.map((row) => {
+                const leftWin = row.edge === 'left';
+                const rightWin = row.edge === 'right';
+                return (
+                  <tr style="border-color: var(--divider, #E7E5E0);">
+                    <td class="py-3.5 pl-4 pr-3 sm:pl-6 font-bold" style="color: var(--ink-1, #18181B);">
+                      {row.metric}
+                    </td>
+                    <td
+                      class="py-3.5 px-3 leading-relaxed"
+                      style={
+                        leftWin
+                          ? 'background: rgba(21,128,61,0.07); color: var(--ink-1, #18181B); font-weight: 600;'
+                          : 'color: var(--ink-2, #57534E);'
+                      }
+                    >
+                      {row.left}
+                    </td>
+                    <td
+                      class="py-3.5 px-3 leading-relaxed"
+                      style={
+                        rightWin
+                          ? 'background: rgba(21,128,61,0.07); color: var(--ink-1, #18181B); font-weight: 600;'
+                          : 'color: var(--ink-2, #57534E);'
+                      }
+                    >
+                      {row.right}
+                    </td>
+                    <td class="py-3.5 pl-3 pr-4 sm:pr-6 text-right whitespace-nowrap">
+                      <span
+                        class="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+                        style={
+                          row.edge === 'tie'
+                            ? 'background: var(--bg-well, #F2F0EB); color: var(--ink-2, #57534E);'
+                            : 'background: rgba(21,128,61,0.12); color: var(--sage, #15803D);'
+                        }
+                      >
+                        {leftWin ? 'Left Wins' : rightWin ? 'Right Wins' : 'Tie'}
+                      </span>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Worked 2026 Scenarios (Live Computed via calculateScorpSplit) -->
+      <section
+        data-track-sec={`compare_scenarios_${comp.slug}`}
+        class="rounded-2xl border overflow-hidden"
+        style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+      >
+        <div class="p-5 sm:p-6 border-b" style="border-color: var(--divider, #E7E5E0);">
+          <h2 class="text-lg sm:text-xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+            Worked 2026 Dollar Scenarios (42% W-2 Split)
+          </h2>
+          <p class="mt-1 text-xs sm:text-sm" style="color: var(--ink-2, #57534E);">
+            Computed directly from our 2026 IRS &amp; state truth table. Click any row to load those exact inputs into the full calculator.
+          </p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr
+                class="border-b text-[11px] uppercase tracking-wider font-semibold"
+                style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0); color: var(--ink-2, #57534E);"
+              >
+                <th class="py-3 pl-4 pr-3 sm:pl-6">Scenario</th>
+                <th class="py-3 px-3 text-right">W-2 (42%)</th>
+                <th class="py-3 px-3 text-right">Gross FICA Saved</th>
+                <th class="py-3 px-3 text-right">State / NYC Tax</th>
+                <th class="py-3 px-3 text-right">Net S-Corp Impact</th>
+                <th class="py-3 px-3">Winner &amp; Takeaway</th>
+                <th class="py-3 pl-3 pr-4 sm:pr-6 text-right">Simulator</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+              {computedScenarios.map(({ sc, w2, res, calcHref }) => {
+                const totalSurtax = res.stateScorpSurtax + res.nycScorpSurtax;
+                const netColor =
+                  res.netAnnualSavings >= 2500
+                    ? 'var(--sage, #15803D)'
+                    : res.netAnnualSavings > 0
+                      ? 'var(--amber, #D97706)'
+                      : 'var(--rose, #DC2626)';
+                return (
+                  <tr style="border-color: var(--divider, #E7E5E0);">
+                    <td class="py-3.5 pl-4 pr-3 sm:pl-6 font-bold whitespace-nowrap" style="color: var(--ink-1, #18181B);">
+                      {sc.label}
+                    </td>
+                    <td class="py-3.5 px-3 text-right font-mono tabular-nums" style="color: var(--ink-2, #57534E);">
+                      {fmtUsd(w2)}
+                    </td>
+                    <td class="py-3.5 px-3 text-right font-mono font-semibold tabular-nums" style="color: var(--sage, #15803D);">
+                      +{fmtUsd(res.grossFicaSavings)}
+                    </td>
+                    <td
+                      class="py-3.5 px-3 text-right font-mono tabular-nums"
+                      style={`color: ${totalSurtax > 0 ? 'var(--rose, #DC2626)' : 'var(--ink-2, #57534E)'};`}
+                    >
+                      -{fmtUsd(totalSurtax)}
+                    </td>
+                    <td class="py-3.5 px-3 text-right font-mono font-extrabold tabular-nums whitespace-nowrap" style={`color: ${netColor};`}>
+                      {res.netAnnualSavings > 0 ? '+' : ''}{fmtUsd(res.netAnnualSavings)}/yr
+                    </td>
+                    <td class="py-3.5 px-3 text-xs leading-snug">
+                      <div class="font-bold" style="color: var(--ink-1, #18181B);">{sc.winner}</div>
+                      <div style="color: var(--ink-2, #57534E);">{sc.deltaNote}</div>
+                    </td>
+                    <td class="py-3.5 pl-3 pr-4 sm:pr-6 text-right whitespace-nowrap">
+                      <a
+                        href={calcHref}
+                        class="spring-press inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-bold transition"
+                        style="background: rgba(37,99,235,0.1); color: var(--cobalt, #2563EB);"
+                      >
+                        Load →
+                      </a>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Deep-Dive Analysis + Key Takeaways + Who Should Skip -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div
+          data-track-sec={`compare_deepdive_${comp.slug}`}
+          class="lg:col-span-7 rounded-2xl p-6 border space-y-5"
+          style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+        >
+          {comp.deepDive.map((block) => (
+            <div class="space-y-3">
+              <h2 class="text-lg font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+                {block.heading}
+              </h2>
+              {block.body.map((para) => (
+                <p class="text-sm leading-relaxed" style="color: var(--ink-2, #57534E);">
+                  {para}
+                </p>
+              ))}
+            </div>
+          ))}
+
+          <div class="pt-4 border-t space-y-2.5" style="border-color: var(--divider, #E7E5E0);">
+            <h3 class="text-sm font-extrabold uppercase tracking-wider" style="color: var(--ink-1, #18181B);">
+              4 Key 2026 Takeaways
+            </h3>
+            <ul class="space-y-2 text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2, #57534E);">
+              {keyTakeaways.map((item) => (
+                <li class="flex items-start gap-2">
+                  <span class="font-bold" style="color: var(--sage, #15803D);">✓</span>
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        <div
+          data-track-sec={`compare_skip_${comp.slug}`}
+          class="lg:col-span-5 rounded-2xl p-6 border flex flex-col justify-between gap-5"
+          style="background: var(--surface, #FFFFFF); border-color: rgba(220,38,38,0.28); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+        >
+          <div class="space-y-3">
+            <span
+              class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold"
+              style="background: rgba(220,38,38,0.1); color: var(--rose, #DC2626);"
+            >
+              When to Walk Away
+            </span>
+            <h2 class="text-lg font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+              Who Should Skip
+            </h2>
+            <p class="text-sm leading-relaxed" style="color: var(--ink-1, #18181B);">
+              {comp.whoShouldSkip}
+            </p>
+          </div>
+
+          <div class="rounded-xl p-4 text-xs space-y-2" style="background: var(--bg-well, #F2F0EB); color: var(--ink-2, #57534E);">
+            <div class="font-bold" style="color: var(--ink-1, #18181B);">2026 Federal Form 2553 Filing Window</div>
+            <p>{IRS_2026.form2553Deadline}</p>
+            <a
+              href="/tax-guides/form-2553-deadlines-and-late-election-relief/"
+              class="inline-block font-semibold hover:underline"
+              style="color: var(--cobalt, #2563EB);"
+            >
+              Read Form 2553 &amp; late relief guide →
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- Winner-First Contextual Partner CTA -->
+      <section data-track-sec={`compare_partners_${comp.slug}`} class="space-y-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-lg font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+            Recommended 2026 Stack for This Decision
+          </h2>
+          <span class="text-[11px]" style="color: var(--ink-2, #57534E);">
+            Affiliate disclosure: partner links may earn ScorpSplit a commission at no cost to you.
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <!-- Primary Winner-First Partner -->
+          <div
+            class="rounded-2xl p-5 border flex flex-col justify-between gap-4"
+            style="background: var(--surface, #FFFFFF); border-color: rgba(21,128,61,0.34); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+          >
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span
+                  class="text-xs font-bold px-2.5 py-0.5 rounded-full"
+                  style="background: rgba(21,128,61,0.12); color: var(--sage, #15803D);"
+                >
+                  Winner-First Pick · {primaryPartner.badge}
+                </span>
+                <span class="font-mono text-xs font-semibold tabular-nums" style="color: var(--ink-2, #57534E);">
+                  {primaryPartner.priceHint}
+                </span>
+              </div>
+              <h3 class="mt-2.5 text-base font-bold" style="color: var(--ink-1, #18181B);">
+                {primaryPartner.name} — {primaryPartner.bestFor}
+              </h3>
+              <p class="mt-1.5 text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2, #57534E);">
+                {comp.recommendedPartnerPitch}
+              </p>
+            </div>
+            <div>
+              <a
+                href={`/api/go?p=${primaryPartner.slug}&pos=compare_${comp.slug}`}
+                target="_blank"
+                rel="sponsored nofollow noopener noreferrer"
+                class="spring-press inline-flex items-center justify-center rounded-xl px-4 py-2.5 text-xs font-bold transition"
+                style="background: var(--cobalt, #2563EB); color: #FFFFFF;"
+              >
+                {primaryPartner.ctaLabel}
+              </a>
+            </div>
+          </div>
+
+          <!-- Secondary Partner -->
+          <div
+            class="rounded-2xl p-5 border flex flex-col justify-between gap-4"
+            style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+          >
+            <div>
+              <div class="flex items-center justify-between gap-2">
+                <span
+                  class="text-xs font-semibold px-2.5 py-0.5 rounded-full"
+                  style="background: var(--bg-well, #F2F0EB); color: var(--ink-2, #57534E);"
+                >
+                  Alternative · {secondaryPartner.badge}
+                </span>
+                <span class="font-mono text-xs font-semibold tabular-nums" style="color: var(--ink-2, #57534E);">
+                  {secondaryPartner.priceHint}
+                </span>
+              </div>
+              <h3 class="mt-2.5 text-base font-bold" style="color: var(--ink-1, #18181B);">
+                {secondaryPartner.name} — {secondaryPartner.bestFor}
+              </h3>
+              <p class="mt-1.5 text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2, #57534E);">
+                {secondaryPartnerPitch}
+              </p>
+            </div>
+            <div>
+              <a
+                href={`/api/go?p=${secondaryPartner.slug}&pos=compare_${comp.slug}`}
+                target="_blank"
+                rel="sponsored nofollow noopener noreferrer"
+                class="spring-press inline-flex items-center justify-center rounded-xl px-4 py-2.5 text-xs font-bold border transition"
+                style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0); color: var(--ink-1, #18181B);"
+              >
+                {secondaryPartner.ctaLabel}
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Email Split Capture -->
+      <EmailSplitCapture
+        defaultDraftUrl={`https://scorpsplit.com/compare/${comp.slug}/`}
+        defaultDraftTitle={`2026 ${comp.leftName} vs ${comp.rightName}`.slice(0, 78)}
+        trackContext={`compare_${comp.slug}`}
+      />
+
+      <!-- FAQs -->
+      <section
+        data-track-sec={`compare_faq_${comp.slug}`}
+        class="rounded-2xl p-6 sm:p-8 border space-y-5"
+        style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+      >
+        <h2 class="text-lg sm:text-xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+          Frequently Asked Questions
+        </h2>
+        <div class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+          {comp.faqs.map((f) => (
+            <div class="py-4 first:pt-0 last:pb-0">
+              <h3 class="text-sm sm:text-base font-bold" style="color: var(--ink-1, #18181B);">{f.q}</h3>
+              <p class="mt-1.5 text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2, #57534E);">{f.a}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <!-- Peer Comparisons -->
+      <section data-track-sec="compare_peers" class="space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-base font-bold" style="color: var(--ink-1, #18181B);">More 2026 S-Corp Comparisons</h2>
+          <a href="/compare/" class="text-xs font-semibold hover:underline" style="color: var(--cobalt, #2563EB);">
+            View all 6 comparisons →
+          </a>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {peerComparisons.map((peer) => (
+            <a
+              href={`/compare/${peer.slug}/`}
+              class="rounded-xl p-4 border transition hover:-translate-y-0.5 flex flex-col justify-between gap-2"
+              style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0);"
+            >
+              <div>
+                <div class="text-[11px] font-semibold" style="color: var(--cobalt, #2563EB);">{peer.category}</div>
+                <div class="mt-0.5 text-xs sm:text-sm font-bold leading-snug" style="color: var(--ink-1, #18181B);">
+                  {peer.leftName} vs {peer.rightName}
+                </div>
+              </div>
+              <div class="text-[11px] font-semibold" style="color: var(--sage, #15803D);">
+                Winner: {peer.overallWinnerName} →
+              </div>
+            </a>
+          ))}
+        </div>
+      </section>
+
+      <MicroFeedbackBar label={`${comp.leftName} vs ${comp.rightName} 2026 math`} />
+    </div>
+  </div>
+
+  <script>
+    import { calculateScorpSplit, fmtUsd } from '../../data/scorp-tax';
+
+    const simRoot = document.getElementById('compare-sim');
+    if (simRoot) {
+      const slug = simRoot.dataset.compSlug || '';
+      const winnerPill = document.getElementById('comp-sim-winner-pill');
+      const calcLink = document.getElementById('comp-sim-calc-link') as HTMLAnchorElement | null;
+      const calcMeta = document.getElementById('comp-sim-calc-meta');
+
+      const fmtSigned = (n: number) => (n > 0 ? `+${fmtUsd(n)}` : fmtUsd(n));
+
+      const applyPillTone = (el: HTMLElement | null, tone: 'sage' | 'amber' | 'rose') => {
+        if (!el) return;
+        el.style.background =
+          tone === 'sage'
+            ? 'rgba(21,128,61,0.12)'
+            : tone === 'amber'
+              ? 'rgba(217,119,6,0.14)'
+              : 'rgba(220,38,38,0.12)';
+        el.style.color =
+          tone === 'sage'
+            ? 'var(--sage, #15803D)'
+            : tone === 'amber'
+              ? 'var(--amber, #D97706)'
+              : 'var(--rose, #DC2626)';
+      };
+
+      const setCalcHref = (params: Record<string, string>) => {
+        if (!calcLink) return;
+        const u = new URL('/', window.location.origin);
+        Object.entries(params).forEach(([k, v]) => {
+          if (v) u.searchParams.set(k, v);
+        });
+        calcLink.setAttribute('href', u.pathname + u.search + '#calculator');
+      };
+
+      if (slug === 'gusto-vs-collective-scorp') {
+        const profitSlider = document.getElementById('gc-profit-slider') as HTMLInputElement | null;
+        const hourlySlider = document.getElementById('gc-hourly-slider') as HTMLInputElement | null;
+        const profitVal = document.getElementById('gc-profit-val');
+        const hourlyVal = document.getElementById('gc-hourly-val');
+        const gustoNetEl = document.getElementById('gc-gusto-net');
+        const timeValEl = document.getElementById('gc-time-val');
+        const collectiveNetEl = document.getElementById('gc-collective-net');
+        const effWinnerEl = document.getElementById('gc-effective-winner');
+        const effSubEl = document.getElementById('gc-effective-sub');
+
+        const GUSTO_COST = 1860;
+        const COLLECTIVE_COST = 4188;
+        const CASH_DIFF = COLLECTIVE_COST - GUSTO_COST; // 2328
+        const HOURS_SAVED = 25;
+
+        const updateGustoCollective = () => {
+          const profit = Number(profitSlider?.value || 140000);
+          const hourly = Number(hourlySlider?.value || 125);
+          const w2 = Math.round(profit * 0.42);
+
+          const gustoRes = calculateScorpSplit({
+            netProfit: profit,
+            w2Salary: w2,
+            stateCode: 'TX',
+            annualOverhead: GUSTO_COST,
+          });
+          const collRes = calculateScorpSplit({
+            netProfit: profit,
+            w2Salary: w2,
+            stateCode: 'TX',
+            annualOverhead: COLLECTIVE_COST,
+          });
+
+          const timeVal = HOURS_SAVED * hourly;
+          const netTimeDelta = timeVal - CASH_DIFF;
+          const collectiveWins = collRes.netAnnualSavings >= 1500 && netTimeDelta > 0;
+
+          if (profitVal) profitVal.textContent = fmtUsd(profit);
+          if (hourlyVal) hourlyVal.textContent = `$${hourly}/hr`;
+          if (gustoNetEl) {
+            gustoNetEl.textContent = `Gusto saves ${fmtUsd(CASH_DIFF)}/yr cash (Net S-Corp: ${fmtSigned(gustoRes.netAnnualSavings)}/yr)`;
+          }
+          if (timeValEl) timeValEl.textContent = `${fmtUsd(timeVal)}/yr`;
+          if (collectiveNetEl) {
+            collectiveNetEl.textContent = `25 hrs × $${hourly}/hr (Net S-Corp: ${fmtSigned(collRes.netAnnualSavings)}/yr)`;
+          }
+
+          if (effWinnerEl) {
+            effWinnerEl.textContent = collectiveWins ? 'Collective' : 'Gusto DIY';
+            effWinnerEl.style.color = collectiveWins ? 'var(--cobalt, #2563EB)' : 'var(--sage, #15803D)';
+          }
+          if (effSubEl) {
+            if (collectiveWins) {
+              effSubEl.textContent = `+${fmtUsd(netTimeDelta)}/yr net time-adjusted advantage over Gusto DIY`;
+            } else if (collRes.netAnnualSavings < 1500) {
+              effSubEl.textContent = `Collective's $4,188 fee leaves only ${fmtSigned(collRes.netAnnualSavings)}/yr net S-Corp savings`;
+            } else {
+              effSubEl.textContent = `Gusto DIY leads by +${fmtUsd(Math.abs(netTimeDelta))}/yr even after valuing 25 hrs`;
+            }
+          }
+
+          if (winnerPill) {
+            winnerPill.textContent = collectiveWins
+              ? 'NET WINNER: COLLECTIVE (TIME ROI)'
+              : 'NET WINNER: GUSTO DIY + CPA';
+            applyPillTone(winnerPill, 'sage');
+          }
+
+          const chosenOverhead = collectiveWins ? COLLECTIVE_COST : GUSTO_COST;
+          setCalcHref({
+            p: String(profit),
+            w: String(w2),
+            st: 'TX',
+            ov: String(chosenOverhead),
+          });
+          if (calcMeta) {
+            calcMeta.textContent = `${fmtUsd(profit)} profit · ${fmtUsd(w2)} W-2 (42%) · ${fmtUsd(chosenOverhead)}/yr overhead`;
+          }
+        };
+
+        profitSlider?.addEventListener('input', updateGustoCollective);
+        hourlySlider?.addEventListener('input', updateGustoCollective);
+      } else {
+        const profitSlider = document.getElementById('cmp-profit-slider') as HTMLInputElement | null;
+        const w2Slider = document.getElementById('cmp-w2-slider') as HTMLInputElement | null;
+        const profitVal = document.getElementById('cmp-profit-val');
+        const w2Val = document.getElementById('cmp-w2-val');
+        const leftVal = document.getElementById('cmp-left-val');
+        const leftSub = document.getElementById('cmp-left-sub');
+        const rightVal = document.getElementById('cmp-right-val');
+        const rightSub = document.getElementById('cmp-right-sub');
+
+        const updateMatchup = () => {
+          const profit = Number(profitSlider?.value || 140000);
+          const pct = Number(w2Slider?.value || 42);
+          const w2 = Math.round((profit * pct) / 100);
+
+          if (profitVal) profitVal.textContent = fmtUsd(profit);
+          if (w2Val) w2Val.textContent = `${pct}% (${fmtUsd(w2)})`;
+
+          if (slug === 'texas-vs-california-scorp') {
+            const tx = calculateScorpSplit({ netProfit: profit, w2Salary: w2, stateCode: 'TX' });
+            const ca = calculateScorpSplit({ netProfit: profit, w2Salary: w2, stateCode: 'CA' });
+            const gap = tx.netAnnualSavings - ca.netAnnualSavings;
+            const tone: 'sage' | 'amber' | 'rose' = ca.netAnnualSavings >= 2500 ? 'sage' : ca.netAnnualSavings > 0 ? 'amber' : 'rose';
+
+            if (leftVal) leftVal.textContent = `${fmtSigned(tx.netAnnualSavings)}/yr net`;
+            if (leftSub) leftSub.textContent = `$0 TX entity surtax · 5-Yr: ${fmtSigned(tx.fiveYearSavings)}`;
+            if (rightVal) {
+              rightVal.textContent = `${fmtSigned(ca.netAnnualSavings)}/yr net`;
+              rightVal.style.color = tone === 'sage' ? 'var(--sage, #15803D)' : tone === 'amber' ? 'var(--amber, #D97706)' : 'var(--rose, #DC2626)';
+            }
+            if (rightSub) rightSub.textContent = `CA 1.5% FTB incremental surtax: -${fmtUsd(ca.stateScorpSurtax)}/yr`;
+            if (winnerPill) {
+              winnerPill.textContent = gap > 0 ? `TEXAS LEADS BY +${fmtUsd(gap)}/yr` : 'TIED ON INCREMENTAL SURTAX';
+              applyPillTone(winnerPill, tone);
+            }
+            if (calcMeta) {
+              calcMeta.textContent = `5-year TX vs CA entity-tax gap: ${fmtUsd(gap * 5)} (before CA personal income tax).`;
+            }
+            setCalcHref({ p: String(profit), w: String(w2), st: 'CA' });
+          } else if (slug === 'nyc-llc-vs-scorp-885-trap') {
+            const nyc = calculateScorpSplit({ netProfit: profit, w2Salary: w2, stateCode: 'NY', nycResident: true });
+            const nyOut = calculateScorpSplit({ netProfit: profit, w2Salary: w2, stateCode: 'NY', nycResident: false });
+            const tone: 'sage' | 'amber' | 'rose' =
+              nyc.netAnnualSavings <= 0 ? 'rose' : nyc.netAnnualSavings < 2500 ? 'amber' : 'sage';
+
+            if (leftVal) leftVal.textContent = `Avoids ${fmtUsd(nyc.nycScorpSurtax)}/yr GCT`;
+            if (leftSub) leftSub.textContent = 'NYC 4% UBT (credit to $135k) vs 8.85% S-Corp GCT';
+            if (rightVal) {
+              rightVal.textContent = `${fmtSigned(nyc.netAnnualSavings)}/yr net`;
+              rightVal.style.color = tone === 'sage' ? 'var(--sage, #15803D)' : tone === 'amber' ? 'var(--amber, #D97706)' : 'var(--rose, #DC2626)';
+            }
+            if (rightSub) {
+              rightSub.textContent = `NYC 8.85% GCT: -${fmtUsd(nyc.nycScorpSurtax)}/yr (Outside NYC: ${fmtSigned(nyOut.netAnnualSavings)}/yr)`;
+            }
+            if (winnerPill) {
+              winnerPill.textContent =
+                nyc.netAnnualSavings <= 0
+                  ? `WINNER: STAY NYC LLC (AVOIDS ${fmtUsd(Math.abs(nyc.netAnnualSavings))}/yr LOSS)`
+                  : nyc.netAnnualSavings < 2500
+                    ? `BORDERLINE IN NYC (${fmtSigned(nyc.netAnnualSavings)}/yr)`
+                    : `NYC S-CORP POSITIVE (${fmtSigned(nyc.netAnnualSavings)}/yr)`;
+              applyPillTone(winnerPill, tone);
+            }
+            if (calcMeta) {
+              calcMeta.textContent = `At ${fmtUsd(profit)} profit (${pct}% W-2), NYC GCT costs ${fmtUsd(nyc.nycScorpSurtax)}/yr on ${fmtUsd(nyc.distributions)} K-1 profit.`;
+            }
+            setCalcHref({ p: String(profit), w: String(w2), st: 'NY', nyc: '1' });
+          } else if (slug === 'scorp-vs-ccorp-solo-founder') {
+            const sc = calculateScorpSplit({ netProfit: profit, w2Salary: w2, stateCode: 'TX' });
+            const ccorpDoubleTax = Math.round(sc.distributions * (0.21 + 0.79 * 0.15));
+            const scorpSingleTax = Math.round(sc.distributions * sc.estimatedMarginalRate * 0.8);
+            const doubleTaxGap = Math.max(0, ccorpDoubleTax - scorpSingleTax);
+
+            if (leftVal) leftVal.textContent = `${fmtSigned(sc.netAnnualSavings)}/yr FICA net`;
+            if (leftSub) leftSub.textContent = `Single-layer tax on ${fmtUsd(sc.distributions)} K-1 (~${fmtUsd(scorpSingleTax)}/yr)`;
+            if (rightVal) {
+              rightVal.textContent = `-${fmtUsd(ccorpDoubleTax)}/yr double tax`;
+              rightVal.style.color = 'var(--rose, #DC2626)';
+            }
+            if (rightSub) {
+              rightSub.textContent = `21% corp + 15% dividend layer (+${fmtUsd(doubleTaxGap)}/yr extra drag vs S-Corp)`;
+            }
+            if (winnerPill) {
+              winnerPill.textContent = `WINNER: S-CORP CASHFLOW (+${fmtUsd(doubleTaxGap)}/yr vs C-Corp)`;
+              applyPillTone(winnerPill, 'sage');
+            }
+            if (calcMeta) {
+              calcMeta.textContent = `Distributed profits pay ~32.85% combined in a C-Corp vs single-layer pass-through in an S-Corp. Pick C-Corp only for VC or QSBS.`;
+            }
+            setCalcHref({ p: String(profit), w: String(w2), st: 'TX' });
+          } else {
+            const stCode = slug === 'sole-proprietor-vs-scorp' ? 'FL' : 'TX';
+            const res = calculateScorpSplit({ netProfit: profit, w2Salary: w2, stateCode: stCode });
+            const tone: 'sage' | 'amber' | 'rose' =
+              res.netAnnualSavings >= 2500 ? 'sage' : res.netAnnualSavings > 0 ? 'amber' : 'rose';
+
+            if (leftVal) leftVal.textContent = `${fmtUsd(res.solePropSeTax)}/yr SE tax`;
+            if (leftSub) leftSub.textContent = '$0 payroll/CPA overhead · 0% FICA saved';
+            if (rightVal) {
+              rightVal.textContent = `${fmtSigned(res.netAnnualSavings)}/yr net saved`;
+              rightVal.style.color = tone === 'sage' ? 'var(--sage, #15803D)' : tone === 'amber' ? 'var(--amber, #D97706)' : 'var(--rose, #DC2626)';
+            }
+            if (rightSub) {
+              rightSub.textContent = `Gross FICA +${fmtUsd(res.grossFicaSavings)} · 5-Yr: ${fmtSigned(res.fiveYearSavings)}`;
+            }
+            if (winnerPill) {
+              winnerPill.textContent =
+                res.netAnnualSavings >= 2500
+                  ? `WINNER: S-CORP (${fmtSigned(res.netAnnualSavings)}/yr)`
+                  : res.netAnnualSavings > 0
+                    ? `BORDERLINE (${fmtSigned(res.netAnnualSavings)}/yr)`
+                    : `WINNER: STAY ${slug === 'sole-proprietor-vs-scorp' ? 'SOLE PROP' : 'LLC'}`;
+              applyPillTone(winnerPill, tone);
+            }
+            if (calcMeta) {
+              calcMeta.textContent = `Includes $1,800/yr solo payroll + Form 1120-S overhead and ${fmtUsd(res.qbiTaxDrag)} QBI interaction (${stCode} baseline).`;
+            }
+            setCalcHref({ p: String(profit), w: String(w2), st: stCode });
+          }
+        };
+
+        profitSlider?.addEventListener('input', updateMatchup);
+        w2Slider?.addEventListener('input', updateMatchup);
+      }
+    }
+  </script>
+</BaseLayout>

@@ -1,0 +1,875 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import EmailSplitCapture from '../../components/EmailSplitCapture.astro';
+import { SITE } from '../../config/site';
+import {
+  COMPARISON_BY_SLUG,
+  TAX_GUIDES,
+  SCORP_PARTNERS,
+  ROLE_BENCHMARKS,
+  SCORP_STATES,
+  IRS_2026,
+  DATA_AUDIT_DATE,
+  calculateScorpSplit,
+  fmtUsd,
+  type TaxGuideSpec,
+} from '../../data/scorp-tax';
+
+export function getStaticPaths() {
+  return TAX_GUIDES.map((guide) => ({
+    params: { slug: guide.slug },
+    props: { guide },
+  }));
+}
+
+interface Props {
+  guide: TaxGuideSpec;
+}
+
+const { guide } = Astro.props;
+
+// Select the 2 most contextually relevant partners from SCORP_PARTNERS
+const partnerSlugsByGuide: Record<string, [string, string]> = {
+  'when-is-scorp-worth-it-2026': ['gusto', 'collective'],
+  'irs-reasonable-salary-rules-2026': ['gusto', 'collective'],
+  'qbi-20-percent-deduction-scorp-interaction': ['collective', 'turbotax-business'],
+  'form-2553-deadlines-and-late-election-relief': ['northwest', 'collective'],
+  'california-new-york-scorp-surtax-traps': ['collective', 'gusto'],
+  'solo-scorp-payroll-and-quarterly-tax-checklist': ['gusto', 'mercury'],
+};
+
+const selectedSlugs = partnerSlugsByGuide[guide.slug] || ['gusto', 'collective'];
+const partners = selectedSlugs
+  .map((slug) => SCORP_PARTNERS.find((p) => p.slug === slug))
+  .filter((p): p is NonNullable<typeof p> => Boolean(p));
+
+const otherGuides = TAX_GUIDES.filter((g) => g.slug !== guide.slug);
+
+const compareOptionSlugs =
+  guide.slug === 'california-new-york-scorp-surtax-traps'
+    ? [
+        'llc-vs-scorp-2026',
+        'gusto-vs-collective-scorp',
+        'nyc-llc-vs-scorp-885-trap',
+        'texas-vs-california-scorp',
+      ]
+    : ['llc-vs-scorp-2026', 'gusto-vs-collective-scorp'];
+
+const compareOptions = compareOptionSlugs
+  .map((slug) => COMPARISON_BY_SLUG[slug])
+  .filter((c): c is NonNullable<typeof c> => Boolean(c));
+
+// Canonical worked 2026 snapshot (TX vs CA vs NYC at $140k / $58.8k W-2) for guides discussing break-even or surtaxes
+const tx140 = calculateScorpSplit({ netProfit: 140000, w2Salary: 58800, stateCode: 'TX' });
+const ca140 = calculateScorpSplit({ netProfit: 140000, w2Salary: 58800, stateCode: 'CA' });
+const nyc140 = calculateScorpSplit({ netProfit: 140000, w2Salary: 58800, stateCode: 'NY', nycResident: true });
+
+const showStateSnapshot =
+  guide.slug === 'when-is-scorp-worth-it-2026' ||
+  guide.slug === 'california-new-york-scorp-surtax-traps';
+
+const showQuarterlyTable =
+  guide.slug === 'solo-scorp-payroll-and-quarterly-tax-checklist' ||
+  guide.slug === 'form-2553-deadlines-and-late-election-relief';
+
+const fmtSigned = (n: number) => (n > 0 ? `+${fmtUsd(n)}` : fmtUsd(n));
+
+// Guide-specific SSOT data tables (every guide renders a crisp data-backed <table>)
+const breakEvenMatrixRows = [80000, 120000, 140000, 220000].map((profit) => {
+  const w2 = Math.round((profit * 0.42) / 100) * 100;
+  return {
+    profit,
+    w2,
+    tx: calculateScorpSplit({ netProfit: profit, w2Salary: w2, stateCode: 'TX' }),
+    ca: calculateScorpSplit({ netProfit: profit, w2Salary: w2, stateCode: 'CA' }),
+    il: calculateScorpSplit({ netProfit: profit, w2Salary: w2, stateCode: 'IL' }),
+    nyc: calculateScorpSplit({ netProfit: profit, w2Salary: w2, stateCode: 'NY', nycResident: true }),
+  };
+});
+
+const salaryGuideRoles = ROLE_BENCHMARKS.slice(0, 6);
+
+const qbiMatrixRows = [
+  { label: '$100k Single', profit: 100000, w2: 42000, status: 'single' as const },
+  { label: '$140k Single', profit: 140000, w2: 58800, status: 'single' as const },
+  { label: '$180k Single', profit: 180000, w2: 75600, status: 'single' as const },
+  { label: '$240k Single (Above Cap)', profit: 240000, w2: 100800, status: 'single' as const },
+  { label: '$320k MFJ', profit: 320000, w2: 134400, status: 'mfj' as const },
+].map((row) => ({
+  ...row,
+  res: calculateScorpSplit({ netProfit: row.profit, w2Salary: row.w2, stateCode: 'TX', filingStatus: row.status }),
+}));
+
+const surtaxTrapRows = [
+  { label: 'Texas (Baseline)', code: 'TX', nyc: false },
+  { label: 'California (1.5% FTB)', code: 'CA', nyc: false },
+  { label: 'Illinois (1.5% PPRT)', code: 'IL', nyc: false },
+  { label: 'Tennessee (6.5% Excise)', code: 'TN', nyc: false },
+  { label: 'Washington, D.C. (8.25%)', code: 'DC', nyc: false },
+  { label: 'NYC (8.85% GCT)', code: 'NY', nyc: true },
+].map((item) => {
+  const st = SCORP_STATES[item.code];
+  const res = calculateScorpSplit({ netProfit: 140000, w2Salary: 58800, stateCode: item.code, nycResident: item.nyc });
+  return { ...item, st, res, surtax: res.stateScorpSurtax + res.nycScorpSurtax };
+});
+
+const form2553Rows = [
+  {
+    scenario: 'Existing Calendar-Year LLC (2026 Tax Year)',
+    deadline: 'March 16, 2026',
+    filing: 'IRS Form 2553 (fax or Certified Mail)',
+    requirement: '2 months & 15 days into tax year; keep transmission confirmation receipt.',
+  },
+  {
+    scenario: 'Newly Formed 2026 LLC',
+    deadline: 'Within 75 calendar days',
+    filing: 'IRS Form 2553',
+    requirement: 'Measured from formation date or first day of assets/business activity.',
+  },
+  {
+    scenario: 'Missed Deadline (Retroactive Election)',
+    deadline: 'Up to 3 years & 75 days late',
+    filing: 'Form 2553 + Rev. Proc. 2013-30 header',
+    requirement: 'State reasonable cause on Line I and run catch-up W-2 payroll before Dec 31.',
+  },
+  {
+    scenario: 'Separate State Election (NY / NJ)',
+    deadline: 'Matches state filing window',
+    filing: 'NY Form CT-6 / NJ Form CBT-2553',
+    requirement: 'Federal Form 2553 alone does not elect NY or NJ state S-Corp treatment.',
+  },
+];
+
+const payrollStackRows = [
+  {
+    option: 'Gusto (Solo W-2 Payroll)',
+    cost: '$55/mo ($49 + $6/person · $660/yr)',
+    covers: 'Automated W-2 paychecks, EFTPS deposits, quarterly Form 941, Form 940, W-2 Box 1 health insurance.',
+    bestFor: 'DIY solo owners ($75k–$180k profit) pairing payroll with a local CPA or desktop 1120-S.',
+  },
+  {
+    option: 'Collective (All-in-One S-Corp)',
+    cost: '$349/mo ($4,188/yr)',
+    covers: 'Form 2553 setup, Gusto payroll included, monthly bookkeeping, quarterly estimates, Form 1120-S.',
+    bestFor: 'High-earning solo consultants ($180k+ profit) wanting zero-admin compliance.',
+  },
+  {
+    option: 'DIY TurboTax Business (1120-S)',
+    cost: '~$170–$220/yr (Desktop 1120-S + K-1)',
+    covers: 'Guided Form 1120-S and Schedule K-1 preparation (separate from W-2 payroll software).',
+    bestFor: 'Clean single-shareholder service S-Corps with simple books and no inventory.',
+  },
+  {
+    option: 'Federal FUTA Statutory Max',
+    cost: '$42/yr (0.6% on first $7,000)',
+    covers: 'Mandatory federal unemployment tax on officer W-2 wages (Form 940), auto-remitted by payroll.',
+    bestFor: 'Applies to every S-Corp shareholder-employee paying themselves W-2 wages.',
+  },
+];
+
+const KEY_TAKEAWAYS_BY_GUIDE: Record<string, string[]> = {
+  'when-is-scorp-worth-it-2026': [
+    'In zero-surtax states (TX, FL, WA, CO), clean break-even starts at $75,000–$80,000 net Schedule C profit after $1,800/yr payroll and Form 1120-S overhead.',
+    'At $140,000 profit and a 42% W-2 salary ($58,800), Texas solo founders keep +$6,377/yr (+$31,885 over 5 years) after QBI drag.',
+    'State entity taxes shift break-even dramatically: $95,000 in California (1.5% FTB), $90,000 in Illinois (1.5% PPRT), and $220,000+ inside NYC (8.85% GCT).',
+    'Above the 2026 $184,500 Social Security cap, distributions only avoid 2.9%–3.8% Medicare tax—never elect S-Corp on a small side hustle if a day job maxes OASDI.',
+  ],
+  'irs-reasonable-salary-rules-2026': [
+    'No IRS statute recognizes a fixed 60/40 or 50/50 percentage rule; examiners apply a replacement-cost test grounded in BLS metro wages.',
+    'Keep officer W-2 pay at or above 36% of net profit (and ≥$38,000 on $100k+ profit) to stay inside the low-scrutiny zone.',
+    'Save a dated annual Reasonable Compensation memo logging weighted delivery, sales, admin, and management hours in your corporate minutes.',
+    'Never take shareholder K-1 distributions while reporting $0 officer wages on Form 1120-S Line 7—that is the #1 IRS reclassification trigger.',
+  ],
+  'qbi-20-percent-deduction-scorp-interaction': [
+    'Under $197,300 (Single) or $394,600 (MFJ), W-2 officer wages do not earn the 20% Section 199A QBI deduction, creating ~$2,566 drag at $140k profit.',
+    'Even after subtracting QBI drag and $1,800 compliance overhead, a $140k TX founder with $58,800 W-2 salary still nets +$6,377/yr.',
+    'Above $197,300/$394,600 for non-SSTB businesses (software, agencies, ecommerce, real estate), W-2 wages flip from drag into a QBI unlocker (50% W-2 cap).',
+    'High-earning SSTB professionals (law, medicine, CPA, consulting) phase out of QBI completely above $247,300 Single / $494,600 MFJ.',
+  ],
+  'form-2553-deadlines-and-late-election-relief': [
+    'Existing calendar-year LLCs must fax or postmark Form 2553 by March 16, 2026; newly formed 2026 LLCs have 75 calendar days.',
+    'Missed the window? Write "FILED PURSUANT TO REV. PROC. 2013-30" across the top of Form 2553 for up to 3 years and 75 days of retroactive relief.',
+    'Electing S-Corp via Form 2553 keeps your existing LLC EIN and business bank account—no new entity formation is required.',
+    'Check separate state elections: New York (Form CT-6) and New Jersey (CBT-2553) do not automatically mirror federal Form 2553.',
+  ],
+  'california-new-york-scorp-surtax-traps': [
+    'New York City ignores federal S-Corp status and charges 8.85% General Corporation Tax, turning a $140k S-Corp into a net loss of -$407/yr.',
+    'California’s 1.5% FTB entity tax ($800 min) costs only $350 incremental surtax at $140k profit ($58,800 W-2), preserving +$6,027/yr net savings.',
+    'Washington, D.C. (8.25% franchise tax) and Tennessee (6.5% excise tax above $50k) similarly erase federal FICA savings for mid-tier solo owners.',
+    'Forming a Wyoming or Delaware S-Corp while physically working in CA or NYC does not bypass home-state nexus or city GCT.',
+  ],
+  'solo-scorp-payroll-and-quarterly-tax-checklist': [
+    'Federal income tax withheld from your S-Corp W-2 paycheck counts as paid evenly across Q1–Q4, eliminating underpayment penalties even if topped up in Q4.',
+    'Mark all four 2026 Form 1040-ES deadlines: April 15, June 15, September 15, 2026, and January 15, 2027 (safe harbor: 100% prior tax, or 110% above $150k AGI).',
+    'Automate W-2 payroll via Gusto ($55/mo for 1 owner) or Collective ($349/mo turnkey)—never compute Form 941/FUTA ($42/yr) deposits manually.',
+    'Protect corporate veil compliance with separate business banking, W-2 Box 1 shareholder health insurance reporting, and quarterly Accountable Plan reimbursements.',
+  ],
+};
+
+const guideTakeaways = KEY_TAKEAWAYS_BY_GUIDE[guide.slug] || KEY_TAKEAWAYS_BY_GUIDE['when-is-scorp-worth-it-2026'];
+
+const tocItems = [
+  ...guide.sections.map((sec, idx) => ({ id: `sec-${idx}`, label: sec.heading })),
+  { id: 'who-should-skip', label: 'Who Should Skip' },
+  { id: 'faq', label: 'Frequently Asked Questions' },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Article',
+    headline: guide.title,
+    description: guide.description,
+    datePublished: '2026-04-01',
+    dateModified: '2026-04-15',
+    author: {
+      '@type': 'Organization',
+      name: SITE.name,
+      url: SITE.url,
+    },
+    publisher: {
+      '@type': 'Organization',
+      name: SITE.name,
+      url: SITE.url,
+      logo: {
+        '@type': 'ImageObject',
+        url: `${SITE.url}/brand-icon-512.png`,
+      },
+    },
+    mainEntityOfPage: {
+      '@type': 'WebPage',
+      '@id': `${SITE.url}/tax-guides/${guide.slug}/`,
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: SITE.name, item: `${SITE.url}/` },
+      { '@type': 'ListItem', position: 2, name: 'Tax Guides', item: `${SITE.url}/tax-guides/` },
+      { '@type': 'ListItem', position: 3, name: guide.category, item: `${SITE.url}/tax-guides/${guide.slug}/` },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: guide.faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+
+const nextSteps = [
+  {
+    href: '/#calculator',
+    label: 'Run Your Numbers',
+    title: '2026 S-Corp Split Calculator',
+    desc: 'Test your exact profit, W-2 salary ratio, state surtax, and QBI impact privately.',
+  },
+  {
+    href: '/states/',
+    label: '51-State Matrix',
+    title: 'Compare State S-Corp Surtaxes',
+    desc: 'Inspect statutory forms, entity rates, and break-even floors across all 51 jurisdictions.',
+  },
+  {
+    href: '/salary/',
+    label: 'W-2 Benchmarks',
+    title: '12 Profession Reasonable Salaries',
+    desc: 'Check BLS occupational medians and defensible W-2 ratios for your profession.',
+  },
+];
+---
+
+<BaseLayout
+  title={guide.metaTitle}
+  description={guide.description}
+  canonical={`${SITE.url}/tax-guides/${guide.slug}/`}
+  pageType="guide-detail"
+  nextSteps={nextSteps}
+  jsonLd={jsonLd}
+>
+  <div class="min-h-screen" style="background: var(--bg-snow, #FAF9F6); color: var(--ink-1, #18181B);">
+    <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 space-y-8">
+      <!-- Breadcrumb -->
+      <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1.5 text-xs font-medium" style="color: var(--ink-2, #57534E);">
+        <a href="/" class="hover:underline">Home</a>
+        <span aria-hidden="true">/</span>
+        <a href="/tax-guides/" class="hover:underline">Tax Guides</a>
+        <span aria-hidden="true">/</span>
+        <span style="color: var(--ink-1, #18181B);" class="font-semibold">{guide.category}</span>
+      </nav>
+
+      <!-- Main Grid: Article + Sticky TOC -->
+      <div class="grid grid-cols-1 lg:grid-cols-[1fr_270px] gap-8 items-start">
+        <article class="space-y-6 min-w-0">
+          <!-- Header Sheet -->
+          <header data-track-sec="guide_header" class="rounded-2xl p-6 sm:p-8 border space-y-4" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold" style="background: rgba(37,99,235,0.1); color: var(--cobalt, #2563EB);">
+                {guide.category}
+              </span>
+              <span class="font-mono text-[11px] tabular-nums" style="color: var(--ink-2, #57534E);">
+                {guide.readTime} · Audited {guide.updatedAt || DATA_AUDIT_DATE}
+              </span>
+            </div>
+
+            <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight" style="color: var(--ink-1, #18181B);">
+              {guide.title}
+            </h1>
+
+            <p class="text-sm sm:text-base leading-relaxed" style="color: var(--ink-2, #57534E);">
+              {guide.description}
+            </p>
+
+            <!-- Summary & Audit Basis Box -->
+            <div class="rounded-xl p-4 border space-y-1.5" style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0);">
+              <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--cobalt, #2563EB);">
+                2026 Audit &amp; Data Basis
+              </div>
+              <p class="text-xs sm:text-sm leading-relaxed" style="color: var(--ink-1, #18181B);">
+                {guide.proofSummary}
+              </p>
+            </div>
+          </header>
+
+          <!-- Mobile TOC -->
+          <details class="lg:hidden rounded-2xl p-4 border" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0);">
+            <summary class="cursor-pointer text-xs font-bold uppercase tracking-wider select-none" style="color: var(--ink-1, #18181B);">
+              On This Page ({tocItems.length} Sections)
+            </summary>
+            <ul class="mt-3 space-y-2 text-xs" style="color: var(--ink-2, #57534E);">
+              {tocItems.map((item) => (
+                <li>
+                  <a href={`#${item.id}`} class="hover:underline" style="color: var(--cobalt, #2563EB);">
+                    {item.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </details>
+
+          <!-- Guide Body Sections -->
+          <div data-track-sec="guide_body" class="rounded-2xl p-6 sm:p-8 border space-y-8" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+            {guide.sections.map((sec, idx) => (
+              <section id={`sec-${idx}`} class="space-y-3 scroll-mt-24">
+                <h2 class="text-xl sm:text-2xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+                  {sec.heading}
+                </h2>
+                <div class="space-y-3.5">
+                  {sec.body.map((paragraph) => (
+                    <p class="text-sm sm:text-base leading-relaxed" style="color: var(--ink-2, #57534E);">
+                      {paragraph}
+                    </p>
+                  ))}
+                </div>
+              </section>
+            ))}
+
+            <!-- Guide-Specific Data-Backed Comparison Table -->
+            {guide.slug === 'when-is-scorp-worth-it-2026' && (
+              <div class="rounded-xl border overflow-hidden" style="border-color: var(--divider, #E7E5E0);">
+                <div class="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2" style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0);">
+                  <h3 class="text-sm font-bold" style="color: var(--ink-1, #18181B);">
+                    2026 Net Savings Matrix by Profit Tier (42% W-2 Split, QBI &amp; $1,800 Overhead Included)
+                  </h3>
+                  <a href="/states/" class="text-xs font-semibold hover:underline" style="color: var(--cobalt, #2563EB);">All 51 states →</a>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr class="border-b" style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0); color: var(--ink-2, #57534E);">
+                        <th class="py-2.5 pl-4 pr-2 font-bold">Net Profit</th>
+                        <th class="py-2.5 px-2 font-bold">42% W-2</th>
+                        <th class="py-2.5 px-2 font-bold">TX ($0)</th>
+                        <th class="py-2.5 px-2 font-bold">CA (1.5%)</th>
+                        <th class="py-2.5 px-2 font-bold">IL (1.5%)</th>
+                        <th class="py-2.5 pl-2 pr-4 font-bold">NYC (8.85%)</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y font-mono tabular-nums" style="border-color: var(--divider, #E7E5E0);">
+                      {breakEvenMatrixRows.map((row) => (
+                        <tr>
+                          <td class="py-2.5 pl-4 pr-2 font-bold" style="color: var(--ink-1, #18181B);">{fmtUsd(row.profit)}</td>
+                          <td class="py-2.5 px-2" style="color: var(--ink-2, #57534E);">{fmtUsd(row.w2)}</td>
+                          <td class="py-2.5 px-2 font-bold" style={`color: ${row.tx.netAnnualSavings >= 2500 ? 'var(--sage, #15803D)' : 'var(--amber-deep, #B45309)'};`}>{fmtSigned(row.tx.netAnnualSavings)}/yr</td>
+                          <td class="py-2.5 px-2 font-bold" style={`color: ${row.ca.netAnnualSavings >= 2500 ? 'var(--sage, #15803D)' : 'var(--amber-deep, #B45309)'};`}>{fmtSigned(row.ca.netAnnualSavings)}/yr</td>
+                          <td class="py-2.5 px-2 font-bold" style={`color: ${row.il.netAnnualSavings >= 2500 ? 'var(--sage, #15803D)' : 'var(--amber-deep, #B45309)'};`}>{fmtSigned(row.il.netAnnualSavings)}/yr</td>
+                          <td class="py-2.5 pl-2 pr-4 font-bold" style={`color: ${row.nyc.netAnnualSavings >= 0 ? 'var(--amber-deep, #B45309)' : 'var(--rose, #DC2626)'};`}>{fmtSigned(row.nyc.netAnnualSavings)}/yr</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {guide.slug === 'irs-reasonable-salary-rules-2026' && (
+              <div class="rounded-xl border overflow-hidden" style="border-color: var(--divider, #E7E5E0);">
+                <div class="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2" style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0);">
+                  <h3 class="text-sm font-bold" style="color: var(--ink-1, #18181B);">
+                    2026 BLS Reasonable W-2 Salary Benchmarks by Solo Profession
+                  </h3>
+                  <a href="/salary/" class="text-xs font-semibold hover:underline" style="color: var(--cobalt, #2563EB);">Compare all 12 roles →</a>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr class="border-b" style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0); color: var(--ink-2, #57534E);">
+                        <th class="py-2.5 pl-4 pr-2 font-bold">Profession</th>
+                        <th class="py-2.5 px-2 font-bold">Target Ratio</th>
+                        <th class="py-2.5 px-2 font-bold">BLS Median</th>
+                        <th class="py-2.5 px-2 font-bold">Defensible Floor</th>
+                        <th class="py-2.5 pl-2 pr-4 font-bold">§199A Status</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+                      {salaryGuideRoles.map((role) => (
+                        <tr>
+                          <td class="py-2.5 pl-4 pr-2 font-bold"><a href={`/salary/${role.slug}/`} class="hover:underline" style="color: var(--cobalt, #2563EB);">{role.shortTitle}</a></td>
+                          <td class="py-2.5 px-2 mono font-bold" style="color: var(--ink-1, #18181B);">{role.recommendedSalaryPct}%</td>
+                          <td class="py-2.5 px-2 mono" style="color: var(--ink-2, #57534E);">{fmtUsd(role.blsMedianWage)}</td>
+                          <td class="py-2.5 px-2 mono" style="color: var(--ink-1, #18181B);">{fmtUsd(role.minDefensibleSalary)}</td>
+                          <td class="py-2.5 pl-2 pr-4 font-semibold" style="color: var(--ink-2, #57534E);">{role.isSstb ? 'SSTB' : 'Non-SSTB'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {guide.slug === 'qbi-20-percent-deduction-scorp-interaction' && (
+              <div class="rounded-xl border overflow-hidden" style="border-color: var(--divider, #E7E5E0);">
+                <div class="px-4 py-3 border-b" style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0);">
+                  <h3 class="text-sm font-bold" style="color: var(--ink-1, #18181B);">
+                    2026 Section 199A QBI Drag vs. Net S-Corp Savings (Texas, 42% W-2 Split)
+                  </h3>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr class="border-b" style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0); color: var(--ink-2, #57534E);">
+                        <th class="py-2.5 pl-4 pr-2 font-bold">Profile</th>
+                        <th class="py-2.5 px-2 font-bold">W-2 Salary</th>
+                        <th class="py-2.5 px-2 font-bold">QBI Ded. Diff</th>
+                        <th class="py-2.5 px-2 font-bold">QBI Tax Drag</th>
+                        <th class="py-2.5 pl-2 pr-4 font-bold">Net S-Corp Saved</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y font-mono tabular-nums" style="border-color: var(--divider, #E7E5E0);">
+                      {qbiMatrixRows.map((row) => (
+                        <tr>
+                          <td class="py-2.5 pl-4 pr-2 font-sans font-bold" style="color: var(--ink-1, #18181B);">{row.label}</td>
+                          <td class="py-2.5 px-2" style="color: var(--ink-2, #57534E);">{fmtUsd(row.w2)}</td>
+                          <td class="py-2.5 px-2" style="color: var(--ink-2, #57534E);">{row.res.qbiDeductionDiff > 0 ? `-${fmtUsd(row.res.qbiDeductionDiff)}` : '$0 (W-2 unlocks)'}</td>
+                          <td class="py-2.5 px-2" style="color: var(--amber-deep, #B45309);">{row.res.qbiTaxDrag > 0 ? `-${fmtUsd(row.res.qbiTaxDrag)}` : '$0'}</td>
+                          <td class="py-2.5 pl-2 pr-4 font-bold" style="color: var(--sage, #15803D);">{fmtSigned(row.res.netAnnualSavings)}/yr</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {guide.slug === 'form-2553-deadlines-and-late-election-relief' && (
+              <div class="rounded-xl border overflow-hidden" style="border-color: var(--divider, #E7E5E0);">
+                <div class="px-4 py-3 border-b" style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0);">
+                  <h3 class="text-sm font-bold" style="color: var(--ink-1, #18181B);">
+                    2026 IRS Form 2553 Filing Windows &amp; Late Relief Matrix
+                  </h3>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr class="border-b" style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0); color: var(--ink-2, #57534E);">
+                        <th class="py-2.5 pl-4 pr-2 font-bold">Scenario</th>
+                        <th class="py-2.5 px-2 font-bold">2026 Deadline</th>
+                        <th class="py-2.5 px-2 font-bold">Required Form</th>
+                        <th class="py-2.5 pl-2 pr-4 font-bold">Compliance Note</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+                      {form2553Rows.map((row) => (
+                        <tr>
+                          <td class="py-2.5 pl-4 pr-2 font-bold" style="color: var(--ink-1, #18181B);">{row.scenario}</td>
+                          <td class="py-2.5 px-2 mono font-semibold whitespace-nowrap" style="color: var(--cobalt, #2563EB);">{row.deadline}</td>
+                          <td class="py-2.5 px-2"><code>{row.filing}</code></td>
+                          <td class="py-2.5 pl-2 pr-4" style="color: var(--ink-2, #57534E);">{row.requirement}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {guide.slug === 'california-new-york-scorp-surtax-traps' && (
+              <div class="rounded-xl border overflow-hidden" style="border-color: var(--divider, #E7E5E0);">
+                <div class="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2" style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0);">
+                  <h3 class="text-sm font-bold" style="color: var(--ink-1, #18181B);">
+                    2026 State &amp; City S-Corp Surtax Impact at $140,000 Profit ($58,800 W-2)
+                  </h3>
+                  <a href="/states/" class="text-xs font-semibold hover:underline" style="color: var(--cobalt, #2563EB);">All 51 states →</a>
+                </div>
+                <div class="overflow-x-auto">
+                  <table class="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr class="border-b" style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0); color: var(--ink-2, #57534E);">
+                        <th class="py-2.5 pl-4 pr-2 font-bold">Jurisdiction</th>
+                        <th class="py-2.5 px-2 font-bold">Entity Surtax</th>
+                        <th class="py-2.5 px-2 font-bold">Break-Even</th>
+                        <th class="py-2.5 pl-2 pr-4 font-bold">Net Saved ($140k)</th>
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y font-mono tabular-nums" style="border-color: var(--divider, #E7E5E0);">
+                      {surtaxTrapRows.map((row) => (
+                        <tr>
+                          <td class="py-2.5 pl-4 pr-2 font-sans font-bold"><a href={`/states/${row.st.slug}/`} class="hover:underline" style="color: var(--cobalt, #2563EB);">{row.label}</a></td>
+                          <td class="py-2.5 px-2" style="color: var(--amber-deep, #B45309);">{row.surtax > 0 ? `-${fmtUsd(row.surtax)}/yr` : '$0'}</td>
+                          <td class="py-2.5 px-2" style="color: var(--ink-2, #57534E);">{row.nyc ? '$220k+' : fmtUsd(row.st.breakEvenProfit)}</td>
+                          <td class="py-2.5 pl-2 pr-4 font-bold" style={`color: ${row.res.netAnnualSavings >= 2500 ? 'var(--sage, #15803D)' : row.res.netAnnualSavings > 0 ? 'var(--amber-deep, #B45309)' : 'var(--rose, #DC2626)'};`}>{fmtSigned(row.res.netAnnualSavings)}/yr</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {guide.slug === 'solo-scorp-payroll-and-quarterly-tax-checklist' && (
+              <div class="space-y-4">
+                <div class="rounded-xl border overflow-hidden" style="border-color: var(--divider, #E7E5E0);">
+                  <div class="px-4 py-3 border-b" style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0);">
+                    <h3 class="text-sm font-bold" style="color: var(--ink-1, #18181B);">
+                      2026 Solo S-Corp Payroll &amp; Form 1120-S Cost Comparison
+                    </h3>
+                  </div>
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr class="border-b" style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0); color: var(--ink-2, #57534E);">
+                          <th class="py-2.5 pl-4 pr-2 font-bold">Stack / Statutory Cost</th>
+                          <th class="py-2.5 px-2 font-bold">2026 Price</th>
+                          <th class="py-2.5 px-2 font-bold">What It Covers</th>
+                          <th class="py-2.5 pl-2 pr-4 font-bold">Best Fit</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+                        {payrollStackRows.map((row) => (
+                          <tr>
+                            <td class="py-2.5 pl-4 pr-2 font-bold" style="color: var(--ink-1, #18181B);">{row.option}</td>
+                            <td class="py-2.5 px-2 mono font-semibold whitespace-nowrap" style="color: var(--cobalt, #2563EB);">{row.cost}</td>
+                            <td class="py-2.5 px-2 leading-relaxed" style="color: var(--ink-2, #57534E);">{row.covers}</td>
+                            <td class="py-2.5 pl-2 pr-4 leading-relaxed" style="color: var(--ink-2, #57534E);">{row.bestFor}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div class="rounded-xl border overflow-hidden" style="border-color: var(--divider, #E7E5E0);">
+                  <div class="px-4 py-3 border-b" style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0);">
+                    <h3 class="text-sm font-bold" style="color: var(--ink-1, #18181B);">
+                      2026 IRS Form 1040-ES Q1–Q4 Due Dates &amp; Safe-Harbor Schedule
+                    </h3>
+                  </div>
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr class="border-b" style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0); color: var(--ink-2, #57534E);">
+                          <th class="py-2.5 pl-4 pr-2 font-bold">Quarter</th>
+                          <th class="py-2.5 px-2 font-bold">Income Period</th>
+                          <th class="py-2.5 px-2 font-bold">IRS Due Date</th>
+                          <th class="py-2.5 pl-2 pr-4 font-bold">S-Corp Safe Harbor</th>
+                        </tr>
+                      </thead>
+                      <tbody class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+                        {IRS_2026.quarterlyDates.map((q) => (
+                          <tr>
+                            <td class="py-2.5 pl-4 pr-2 mono font-bold" style="color: var(--cobalt, #2563EB);">{q.quarter} 2026</td>
+                            <td class="py-2.5 px-2" style="color: var(--ink-2, #57534E);">{q.period}</td>
+                            <td class="py-2.5 px-2 mono font-bold" style="color: var(--ink-1, #18181B);">{q.dueDate}</td>
+                            <td class="py-2.5 pl-2 pr-4" style="color: var(--ink-2, #57534E);">25% of prior-year tax (110% if AGI &gt; $150k) or W-2 withholding</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {showStateSnapshot && (
+              <div class="rounded-xl p-5 border space-y-3" style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0);">
+                <div class="flex flex-wrap items-baseline justify-between gap-2">
+                  <h3 class="text-sm font-bold" style="color: var(--ink-1, #18181B);">
+                    2026 Worked Comparison at $140,000 Profit ($58,800 W-2 Salary)
+                  </h3>
+                  <a href="/states/" class="text-xs font-semibold hover:underline" style="color: var(--cobalt, #2563EB);">
+                    See all 51 states →
+                  </a>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono tabular-nums">
+                  <div class="rounded-lg p-3 border" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0);">
+                    <div class="font-sans text-[11px] font-semibold" style="color: var(--ink-2, #57534E);">Texas ($0 Surtax)</div>
+                    <div class="mt-1 text-lg font-extrabold" style="color: var(--sage, #15803D);">+{fmtUsd(tx140.netAnnualSavings)}/yr</div>
+                    <div class="font-sans text-[11px]" style="color: var(--ink-2, #57534E);">5-yr: {fmtUsd(tx140.fiveYearSavings)}</div>
+                  </div>
+                  <div class="rounded-lg p-3 border" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0);">
+                    <div class="font-sans text-[11px] font-semibold" style="color: var(--ink-2, #57534E);">California (1.5% FTB)</div>
+                    <div class="mt-1 text-lg font-extrabold" style="color: var(--sage, #15803D);">+{fmtUsd(ca140.netAnnualSavings)}/yr</div>
+                    <div class="font-sans text-[11px]" style="color: var(--ink-2, #57534E);">Surtax: -{fmtUsd(ca140.stateScorpSurtax)}</div>
+                  </div>
+                  <div class="rounded-lg p-3 border" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0);">
+                    <div class="font-sans text-[11px] font-semibold" style="color: var(--ink-2, #57534E);">NYC (8.85% GCT)</div>
+                    <div class="mt-1 text-lg font-extrabold" style="color: var(--rose, #DC2626);">{fmtUsd(nyc140.netAnnualSavings)}/yr</div>
+                    <div class="font-sans text-[11px]" style="color: var(--ink-2, #57534E);">NYC GCT: -{fmtUsd(nyc140.nycScorpSurtax)}</div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {showQuarterlyTable && guide.slug !== 'solo-scorp-payroll-and-quarterly-tax-checklist' && (
+              <div class="rounded-xl p-5 border space-y-3" style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0);">
+                <h3 class="text-sm font-bold" style="color: var(--ink-1, #18181B);">
+                  2026 Federal Form 1040-ES Quarterly Due Dates
+                </h3>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  {IRS_2026.quarterlyDates.map((q) => (
+                    <div class="rounded-lg p-3 border" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0);">
+                      <div class="font-mono text-xs font-bold" style="color: var(--cobalt, #2563EB);">{q.quarter}</div>
+                      <div class="mt-0.5 text-xs font-bold" style="color: var(--ink-1, #18181B);">{q.dueDate}</div>
+                      <div class="text-[11px]" style="color: var(--ink-2, #57534E);">{q.period}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <!-- Key Takeaways Bullet List + Prominent Calculator CTA -->
+            <div class="rounded-xl p-5 border space-y-3.5" style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0);">
+              <h3 class="text-sm font-bold" style="color: var(--ink-1, #18181B);">
+                Key 2026 Action Takeaways
+              </h3>
+              <ul class="space-y-2 list-disc pl-5 text-xs sm:text-sm leading-relaxed" style="color: var(--ink-1, #18181B);">
+                {guideTakeaways.map((point) => (
+                  <li>{point}</li>
+                ))}
+              </ul>
+              <div class="pt-2 flex flex-wrap items-center gap-2.5">
+                <a href="/#calculator" class="btn-primary px-4 py-2.5 text-xs">
+                  Run Your Numbers in 2026 Split Calculator →
+                </a>
+                <a href="/states/" class="btn-secondary px-3.5 py-2 text-xs">
+                  Check Your State Surtax
+                </a>
+                <code class="mono text-[11px] px-2 py-1 rounded-md" style="background: var(--surface, #FFFFFF); color: var(--ink-2, #57534E);">
+                  IRS 2026 · OASDI $184,500
+                </code>
+              </div>
+            </div>
+          </div>
+
+          <!-- Decisive Who Should Skip Card -->
+          <section
+            id="who-should-skip"
+            data-track-sec="guide_skip"
+            class="rounded-2xl p-6 border space-y-2.5 scroll-mt-24"
+            style="background: var(--surface, #FFFFFF); border-color: rgba(220,38,38,0.28); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+          >
+            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold" style="background: rgba(220,38,38,0.1); color: var(--rose, #DC2626);">
+              When to Walk Away
+            </span>
+            <h2 class="text-lg font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+              Who Should Skip This Setup
+            </h2>
+            <p class="text-sm sm:text-base leading-relaxed" style="color: var(--ink-1, #18181B);">
+              {guide.whoShouldSkip}
+            </p>
+          </section>
+
+          <!-- Contextual Partner CTAs -->
+          <section data-track-sec="guide_partners" class="space-y-3">
+            <div class="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 class="text-lg font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+                Tools Mentioned in This Playbook
+              </h2>
+              <span class="text-[11px]" style="color: var(--ink-2, #57534E);">
+                Affiliate disclosure: partner links may earn ScorpSplit a commission at zero extra cost to you.
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {partners.map((partner) => (
+                <div class="rounded-2xl p-5 border flex flex-col justify-between gap-4" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+                  <div>
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full" style="background: rgba(37,99,235,0.08); color: var(--cobalt, #2563EB);">
+                        {partner.badge}
+                      </span>
+                      <span class="font-mono text-xs font-semibold tabular-nums" style="color: var(--ink-2, #57534E);">
+                        {partner.priceHint}
+                      </span>
+                    </div>
+                    <h3 class="mt-2.5 text-base font-bold" style="color: var(--ink-1, #18181B);">
+                      {partner.name}
+                    </h3>
+                    <p class="mt-1.5 text-xs leading-relaxed" style="color: var(--ink-2, #57534E);">
+                      {partner.desc}
+                    </p>
+                  </div>
+                  <div>
+                    <a
+                      href={`/api/go?p=${partner.slug}&pos=tax_guide`}
+                      target="_blank"
+                      rel="sponsored nofollow noopener noreferrer"
+                      class="spring-press inline-flex items-center justify-center rounded-xl px-4 py-2 text-xs font-bold transition"
+                      style="background: var(--cobalt, #2563EB); color: #FFFFFF;"
+                    >
+                      {partner.ctaLabel}
+                    </a>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <!-- FAQs -->
+          <section
+            id="faq"
+            data-track-sec="guide_faq"
+            class="rounded-2xl p-6 sm:p-8 border space-y-5 scroll-mt-24"
+            style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+          >
+            <h2 class="text-lg sm:text-xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+              Frequently Asked Questions
+            </h2>
+            <div class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+              {guide.faqs.map((f) => (
+                <div class="py-4 first:pt-0 last:pb-0">
+                  <h3 class="text-sm sm:text-base font-bold" style="color: var(--ink-1, #18181B);">{f.q}</h3>
+                  <p class="mt-1.5 text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2, #57534E);">{f.a}</p>
+                </div>
+              ))}
+            </div>
+          </section>
+        </article>
+
+        <!-- Sticky Desktop Sidebar: TOC + Quick Calculator CTA + Related Guides -->
+        <aside class="hidden lg:block sticky top-20 space-y-5">
+          <div class="rounded-2xl p-5 border space-y-3" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+            <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--ink-2, #57534E);">
+              On This Page
+            </div>
+            <ul class="space-y-2 text-xs">
+              {tocItems.map((item) => (
+                <li>
+                  <a href={`#${item.id}`} class="block leading-snug hover:underline" style="color: var(--ink-1, #18181B);">
+                    {item.label}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+
+          <div class="rounded-2xl p-5 border space-y-3" style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0);">
+            <div class="text-xs font-bold" style="color: var(--ink-1, #18181B);">
+              Test Your Own Numbers
+            </div>
+            <p class="text-xs leading-relaxed" style="color: var(--ink-2, #57534E);">
+              Run the 2026 S-Corp calculator with your exact profit, W-2 ratio, QBI toggle, and state surtax.
+            </p>
+            <a
+              href="/#calculator"
+              class="spring-press flex items-center justify-center rounded-xl px-4 py-2 text-xs font-bold transition"
+              style="background: var(--cobalt, #2563EB); color: #FFFFFF;"
+            >
+              Open Split Calculator →
+            </a>
+          </div>
+
+          <div class="rounded-2xl p-5 border space-y-3" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0);">
+            <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--ink-2, #57534E);">
+              More 2026 Tax Guides
+            </div>
+            <ul class="space-y-2.5 text-xs">
+              {otherGuides.map((g) => (
+                <li>
+                  <a href={`/tax-guides/${g.slug}/`} class="block font-semibold leading-snug hover:underline" style="color: var(--cobalt, #2563EB);">
+                    {g.metaTitle}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </aside>
+      </div>
+
+      <!-- Compare Your S-Corp Options -->
+      <section
+        data-track-sec="guide_comparisons"
+        class="rounded-2xl p-5 sm:p-6 border space-y-3"
+        style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <h2 class="text-base sm:text-lg font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+            Compare Your S-Corp Options
+          </h2>
+          <a href="/compare/" class="text-xs font-semibold hover:underline" style="color: var(--cobalt, #2563EB);">
+            View all 6 comparisons →
+          </a>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {compareOptions.map((c) => (
+            <a
+              href={`/compare/${c.slug}/`}
+              class="rounded-xl p-4 border transition hover:-translate-y-0.5 flex flex-col justify-between gap-2"
+              style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0);"
+            >
+              <div>
+                <div class="text-[11px] font-semibold" style="color: var(--cobalt, #2563EB);">{c.category}</div>
+                <div class="mt-0.5 text-sm font-bold leading-snug" style="color: var(--ink-1, #18181B);">
+                  {c.leftName} vs {c.rightName}
+                </div>
+              </div>
+              <div class="text-xs font-semibold" style="color: var(--sage, #15803D);">
+                Winner: {c.overallWinnerName} →
+              </div>
+            </a>
+          ))}
+        </div>
+      </section>
+
+      <EmailSplitCapture
+        defaultDraftUrl={`https://scorpsplit.com/tax-guides/${guide.slug}/`}
+        defaultDraftTitle={guide.metaTitle.slice(0, 78)}
+        trackContext={`guide_${guide.slug}`}
+      />
+
+      <!-- Mobile/Tablet Other Guides Strip -->
+      <section data-track-sec="guide_related" class="lg:hidden space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-base font-bold" style="color: var(--ink-1, #18181B);">More 2026 Tax Guides</h2>
+          <a href="/tax-guides/" class="text-xs font-semibold hover:underline" style="color: var(--cobalt, #2563EB);">All 6 guides →</a>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {otherGuides.slice(0, 4).map((g) => (
+            <a
+              href={`/tax-guides/${g.slug}/`}
+              class="rounded-xl p-4 border block"
+              style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0);"
+            >
+              <div class="text-[11px] font-semibold" style="color: var(--cobalt, #2563EB);">{g.category}</div>
+              <div class="mt-1 text-xs font-bold leading-snug" style="color: var(--ink-1, #18181B);">{g.metaTitle}</div>
+            </a>
+          ))}
+        </div>
+      </section>
+    </div>
+  </div>
+</BaseLayout>

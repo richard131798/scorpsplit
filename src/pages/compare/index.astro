@@ -1,0 +1,360 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import MicroFeedbackBar from '../../components/MicroFeedbackBar.astro';
+import { SITE } from '../../config/site';
+import {
+  COMPARISON_PAGES,
+  DATA_AUDIT_DATE,
+  IRS_2026,
+  fmtUsd,
+} from '../../data/scorp-tax';
+
+// Rendered <title> = 57 chars (> 52 so BaseLayout keeps exact title, strictly <= 60 both decoded & raw HTML)
+const pageTitle = '2026 S-Corp Comparisons: LLC, Gusto vs Collective, States';
+const pageDescription =
+  'Compare 2026 S-Corp decisions side by side: LLC vs S-Corp, Gusto DIY vs Collective, Sole Prop, C-Corp, Texas vs California, and NYC 8.85% GCT.';
+
+const faqs = [
+  {
+    q: 'At what net profit does an S-Corp actually beat a Single-Member LLC in 2026?',
+    a: `In zero-surtax states like Texas, Florida, and Washington, an S-Corp generally beats a Single-Member LLC once reliable net profit passes $80,000/yr after accounting for ${fmtUsd(IRS_2026.defaultComplianceOverhead)}/yr in solo payroll and Form 1120-S CPA fees plus 20% QBI drag. In California ($95k), Tennessee ($145k), Washington D.C. ($185k), and New York City ($220k+), entity surtaxes push the break-even significantly higher.`,
+  },
+  {
+    q: 'Is Gusto DIY + a local CPA better than Collective for a solo S-Corp?',
+    a: 'For solo S-Corps netting $75,000–$175,000, running Gusto directly ($55/mo = $660/yr) with an independent CPA (~$1,200/yr) totals ~$1,860/yr vs Collective at $4,188/yr — keeping $2,328/yr more in your pocket. Above $180,000–$200,000 where your billable hour exceeds $150+, Collective’s turnkey monthly bookkeeping and Form 1120-S filing can pay for itself in time saved.',
+  },
+  {
+    q: 'Why does New York City turn an S-Corp into a net loss under $220,000?',
+    a: 'New York City does not recognize federal S-Corp pass-through status and imposes an 8.85% General Corporation Tax (GCT) on S-Corp K-1 profit inside the five boroughs. A solo LLC pays NYC’s 4% Unincorporated Business Tax (with a full credit up to $100,000 and phase-in to $135,000), making LLC the clear winner below ~$220,000 inside NYC.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'ItemList',
+    name: '2026 S-Corp Head-to-Head Comparisons',
+    numberOfItems: COMPARISON_PAGES.length,
+    itemListElement: COMPARISON_PAGES.map((c, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      name: c.h1,
+      url: `${SITE.url}/compare/${c.slug}/`,
+    })),
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: SITE.name, item: `${SITE.url}/` },
+      { '@type': 'ListItem', position: 2, name: 'Comparisons', item: `${SITE.url}/compare/` },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+
+const nextSteps = [
+  {
+    href: '/#calculator',
+    label: 'Full Calculator',
+    title: 'Run Your Exact 2026 S-Corp Split',
+    desc: 'Model your profit, reasonable W-2 salary, state/NYC surtax, and Q1–Q4 IRS schedule.',
+  },
+  {
+    href: '/states/',
+    label: '51-State Matrix',
+    title: 'Compare All 51 State S-Corp Surtaxes',
+    desc: 'Inspect break-even thresholds and entity taxes across every US jurisdiction.',
+  },
+  {
+    href: '/salary/',
+    label: 'W-2 Benchmarks',
+    title: '12 Profession Reasonable Salaries',
+    desc: 'Anchor your officer salary to BLS medians and avoid IRS reclassification audits.',
+  },
+];
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDescription}
+  canonical={`${SITE.url}/compare/`}
+  pageType="compare-index"
+  nextSteps={nextSteps}
+  jsonLd={jsonLd}
+>
+  <div class="min-h-screen" style="background: var(--bg-snow, #FAF9F6); color: var(--ink-1, #18181B);">
+    <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 space-y-8">
+      <!-- Breadcrumb & Hero -->
+      <section data-track-sec="compare_hub_hero" class="space-y-5">
+        <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-xs font-medium" style="color: var(--ink-2, #57534E);">
+          <a href="/" class="hover:underline">Home</a>
+          <span aria-hidden="true">/</span>
+          <span style="color: var(--ink-1, #18181B);" class="font-semibold">2026 S-Corp Comparisons</span>
+        </nav>
+
+        <div
+          class="rounded-2xl p-6 sm:p-8 border space-y-5"
+          style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+        >
+          <div class="flex flex-wrap items-center gap-2">
+            <span
+              class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+              style="background: rgba(37,99,235,0.1); color: var(--cobalt, #2563EB);"
+            >
+              Audited {DATA_AUDIT_DATE} · 6 Commercial Matchups
+            </span>
+            <span
+              class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold font-mono tabular-nums"
+              style="background: var(--bg-well, #F2F0EB); color: var(--ink-2, #57534E);"
+            >
+              2026 SS Cap {fmtUsd(IRS_2026.ssWageBase)} · Overhead {fmtUsd(IRS_2026.defaultComplianceOverhead)}/yr
+            </span>
+          </div>
+
+          <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight" style="color: var(--ink-1, #18181B);">
+            2026 S-Corp Head-to-Head Comparisons: Exact Dollar Verdicts
+          </h1>
+
+          <p class="max-w-3xl text-sm sm:text-base leading-relaxed" style="color: var(--ink-2, #57534E);">
+            Every comparison below runs on one audited 2026 IRS &amp; 51-state math engine — pricing in the
+            <strong class="font-mono tabular-nums" style="color: var(--ink-1, #18181B);">{fmtUsd(IRS_2026.ssWageBase)}</strong> Social Security cap,
+            20% Section 199A QBI drag, <strong class="font-mono tabular-nums" style="color: var(--ink-1, #18181B);">{fmtUsd(IRS_2026.defaultComplianceOverhead)}/yr</strong> solo payroll + Form 1120-S overhead, and state surtaxes (CA 1.5%, TN 6.5%, NYC 8.85%). Pick your exact fork below for a clear winner-first verdict.
+          </p>
+
+          <div class="flex flex-wrap items-center gap-3 pt-1">
+            <a
+              href="/#calculator"
+              class="spring-press inline-flex items-center justify-center rounded-xl px-4 py-2.5 text-xs sm:text-sm font-bold transition"
+              style="background: var(--cobalt, #2563EB); color: #FFFFFF;"
+            >
+              Run Your Own Numbers in Full Calculator →
+            </a>
+            <a
+              href="#quick-matrix"
+              class="spring-press inline-flex items-center justify-center rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold border transition"
+              style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0); color: var(--ink-1, #18181B);"
+            >
+              Jump to Summary Table
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6 Comparison Cards -->
+      <section data-track-sec="compare_hub_cards" class="space-y-4">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-lg sm:text-xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+            All 6 2026 Decision Matchups
+          </h2>
+          <span class="text-xs font-mono tabular-nums" style="color: var(--ink-2, #57534E);">
+            {COMPARISON_PAGES.length} verified guides · zero vague hedging
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+          {COMPARISON_PAGES.map((c) => (
+            <article
+              class="rounded-2xl p-6 border flex flex-col justify-between gap-5 transition hover:-translate-y-0.5"
+              style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+            >
+              <div class="space-y-3.5">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span
+                    class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+                    style="background: var(--bg-well, #F2F0EB); color: var(--ink-2, #57534E);"
+                  >
+                    {c.category}
+                  </span>
+                  <span class="font-mono text-[11px] font-semibold tabular-nums" style="color: var(--ink-2, #57534E);">
+                    {c.matrix.length} metrics · {c.scenarios.length} worked scenarios
+                  </span>
+                </div>
+
+                <h3 class="text-lg font-extrabold tracking-tight leading-snug" style="color: var(--ink-1, #18181B);">
+                  <a href={`/compare/${c.slug}/`} class="hover:underline">
+                    {c.h1}
+                  </a>
+                </h3>
+
+                <!-- Winner-First Callout -->
+                <div
+                  class="rounded-xl p-3.5 border space-y-1"
+                  style="background: rgba(21,128,61,0.06); border-color: rgba(21,128,61,0.22);"
+                >
+                  <div class="text-[11px] font-bold uppercase tracking-wider" style="color: var(--sage, #15803D);">
+                    2026 Winner-First Verdict
+                  </div>
+                  <div class="text-sm font-extrabold" style="color: var(--ink-1, #18181B);">
+                    {c.overallWinnerName}
+                  </div>
+                </div>
+
+                <p class="text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2, #57534E);">
+                  {c.overallWinnerSummary}
+                </p>
+              </div>
+
+              <div class="pt-3 border-t flex items-center justify-between gap-3" style="border-color: var(--divider, #E7E5E0);">
+                <span class="text-[11px] font-medium truncate" style="color: var(--ink-2, #57534E);">
+                  {c.leftName} vs {c.rightName}
+                </span>
+                <a
+                  href={`/compare/${c.slug}/`}
+                  class="spring-press shrink-0 inline-flex items-center rounded-xl px-3.5 py-2 text-xs font-bold transition"
+                  style="background: var(--cobalt, #2563EB); color: #FFFFFF;"
+                >
+                  Read Full Math →
+                </a>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <!-- Quick Summary Comparison Table -->
+      <section
+        id="quick-matrix"
+        data-track-sec="compare_hub_table"
+        class="rounded-2xl border overflow-hidden"
+        style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+      >
+        <div class="p-5 sm:p-6 border-b" style="border-color: var(--divider, #E7E5E0);">
+          <h2 class="text-lg sm:text-xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+            2026 S-Corp Decision Matrix at a Glance
+          </h2>
+          <p class="mt-1 text-xs sm:text-sm" style="color: var(--ink-2, #57534E);">
+            Fast lookup across entity structure, payroll back-office cost, and state/city surtax showdowns.
+          </p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr
+                class="border-b text-[11px] uppercase tracking-wider font-semibold"
+                style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0); color: var(--ink-2, #57534E);"
+              >
+                <th class="py-3 pl-4 pr-3 sm:pl-6">Comparison</th>
+                <th class="py-3 px-3">Category</th>
+                <th class="py-3 px-3">Winner-First Verdict</th>
+                <th class="py-3 px-3">Primary Stack</th>
+                <th class="py-3 pl-3 pr-4 sm:pr-6 text-right">Breakdown</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+              {COMPARISON_PAGES.map((c) => (
+                <tr style="border-color: var(--divider, #E7E5E0);">
+                  <td class="py-3.5 pl-4 pr-3 sm:pl-6 font-bold" style="color: var(--ink-1, #18181B);">
+                    <a href={`/compare/${c.slug}/`} class="hover:underline">
+                      {c.leftName} vs {c.rightName}
+                    </a>
+                  </td>
+                  <td class="py-3.5 px-3 whitespace-nowrap text-xs" style="color: var(--ink-2, #57534E);">
+                    {c.category}
+                  </td>
+                  <td class="py-3.5 px-3 font-semibold" style="color: var(--sage, #15803D);">
+                    {c.overallWinnerName}
+                  </td>
+                  <td class="py-3.5 px-3 font-mono text-xs uppercase tabular-nums" style="color: var(--ink-2, #57534E);">
+                    {c.recommendedPartnerSlug}
+                  </td>
+                  <td class="py-3.5 pl-3 pr-4 sm:pr-6 text-right whitespace-nowrap">
+                    <a href={`/compare/${c.slug}/`} class="text-xs font-bold hover:underline" style="color: var(--cobalt, #2563EB);">
+                      Compare →
+                    </a>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 3-Bullet Action Checklist + Calculator CTA -->
+      <section data-track-sec="compare_hub_checklist" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div
+          class="lg:col-span-7 rounded-2xl p-6 border space-y-4"
+          style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+        >
+          <h2 class="text-lg font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+            3-Step Solo Founder Decision Checklist (2026)
+          </h2>
+          <ul class="space-y-3 text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2, #57534E);">
+            <li class="flex items-start gap-2.5">
+              <span class="font-mono font-extrabold text-xs px-2 py-0.5 rounded-md shrink-0" style="background: rgba(37,99,235,0.1); color: var(--cobalt, #2563EB);">01</span>
+              <span>
+                <strong style="color: var(--ink-1, #18181B);">Clear your true local break-even first:</strong> Confirm net profit exceeds $80k in TX/FL/WA, $95k in CA, $145k in TN, or $220k inside NYC before touching IRS Form 2553.
+              </span>
+            </li>
+            <li class="flex items-start gap-2.5">
+              <span class="font-mono font-extrabold text-xs px-2 py-0.5 rounded-md shrink-0" style="background: rgba(37,99,235,0.1); color: var(--cobalt, #2563EB);">02</span>
+              <span>
+                <strong style="color: var(--ink-1, #18181B);">Never overpay for S-Corp compliance overhead:</strong> Between $75k and $175k profit, Gusto DIY ($660/yr) + an independent CPA ($1,200/yr) saves $2,328/yr over $349/mo bundled services.
+              </span>
+            </li>
+            <li class="flex items-start gap-2.5">
+              <span class="font-mono font-extrabold text-xs px-2 py-0.5 rounded-md shrink-0" style="background: rgba(37,99,235,0.1); color: var(--cobalt, #2563EB);">03</span>
+              <span>
+                <strong style="color: var(--ink-1, #18181B);">Anchor W-2 officer pay to BLS data:</strong> Avoid flat 30% guesses — verify your profession floor before submitting quarterly Form 941 payroll.
+              </span>
+            </li>
+          </ul>
+        </div>
+
+        <div
+          class="lg:col-span-5 rounded-2xl p-6 border flex flex-col justify-between gap-5"
+          style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0);"
+        >
+          <div class="space-y-2.5">
+            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold" style="background: rgba(21,128,61,0.12); color: var(--sage, #15803D);">
+              Free Browser-Local Engine
+            </span>
+            <h2 class="text-lg font-extrabold tracking-tight" style="color: var(--ink-1, #18181B);">
+              Test Your Exact Profit, State &amp; W-2 Split
+            </h2>
+            <p class="text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2, #57534E);">
+              Plug your actual 2026 net profit, home state, NYC flag, and compliance overhead into our interactive 3-tab calculator for an instant Switch vs Stay LLC verdict and Q1–Q4 IRS schedule.
+            </p>
+          </div>
+          <a
+            href="/#calculator"
+            class="spring-press inline-flex items-center justify-center rounded-xl px-4 py-3 text-xs sm:text-sm font-bold transition"
+            style="background: var(--cobalt, #2563EB); color: #FFFFFF;"
+          >
+            Launch 2026 S-Corp Calculator →
+          </a>
+        </div>
+      </section>
+
+      <!-- FAQs -->
+      <section
+        data-track-sec="compare_hub_faq"
+        class="rounded-2xl p-6 sm:p-8 border space-y-5"
+        style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+      >
+        <h2 class="text-lg sm:text-xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+          2026 S-Corp Comparison Frequently Asked Questions
+        </h2>
+        <div class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+          {faqs.map((f) => (
+            <div class="py-4 first:pt-0 last:pb-0">
+              <h3 class="text-sm sm:text-base font-bold" style="color: var(--ink-1, #18181B);">{f.q}</h3>
+              <p class="mt-1.5 text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2, #57534E);">{f.a}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <MicroFeedbackBar label="2026 S-Corp comparison hub" />
+    </div>
+  </div>
+</BaseLayout>

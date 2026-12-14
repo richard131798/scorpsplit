@@ -1,0 +1,781 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import EmailSplitCapture from '../../components/EmailSplitCapture.astro';
+import MicroFeedbackBar from '../../components/MicroFeedbackBar.astro';
+import { SITE } from '../../config/site';
+import {
+  COMPARISON_BY_SLUG,
+  ROLE_BENCHMARKS,
+  SCORP_PARTNERS,
+  IRS_2026,
+  DATA_AUDIT_DATE,
+  calculateScorpSplit,
+  fmtUsd,
+  type RoleBenchmark,
+} from '../../data/scorp-tax';
+
+export function getStaticPaths() {
+  return ROLE_BENCHMARKS.map((role) => ({
+    params: { slug: role.slug },
+    props: { role },
+  }));
+}
+
+interface Props {
+  role: RoleBenchmark;
+}
+
+const { role } = Astro.props;
+
+const defaultW2 = Math.round((role.defaultProfit * role.recommendedSalaryPct) / 100);
+
+const txRes = calculateScorpSplit({
+  netProfit: role.defaultProfit,
+  w2Salary: defaultW2,
+  stateCode: 'TX',
+});
+
+const caRes = calculateScorpSplit({
+  netProfit: role.defaultProfit,
+  w2Salary: defaultW2,
+  stateCode: 'CA',
+});
+
+const nyRes = calculateScorpSplit({
+  netProfit: role.defaultProfit,
+  w2Salary: defaultW2,
+  stateCode: 'NY',
+});
+
+const nycRes = calculateScorpSplit({
+  netProfit: role.defaultProfit,
+  w2Salary: defaultW2,
+  stateCode: 'NY',
+  nycResident: true,
+});
+
+const stateComparisons = [
+  { label: 'Texas ($0 State Surtax)', slug: 'texas', code: 'TX', res: txRes, extraTax: txRes.stateScorpSurtax },
+  { label: 'California (1.5% FTB / $800 min)', slug: 'california', code: 'CA', res: caRes, extraTax: caRes.stateScorpSurtax },
+  { label: 'New York State (Outside NYC)', slug: 'new-york', code: 'NY', res: nyRes, extraTax: nyRes.stateScorpSurtax },
+  { label: 'New York City (8.85% NYC GCT)', slug: 'new-york', code: 'NYC', res: nycRes, extraTax: nycRes.stateScorpSurtax + nycRes.nycScorpSurtax },
+];
+
+const sliderMin = Math.max(50000, Math.floor((role.typicalProfitLow - 30000) / 5000) * 5000);
+const sliderMax = Math.max(400000, Math.ceil((role.typicalProfitHigh + 50000) / 10000) * 10000);
+
+const partners = SCORP_PARTNERS.filter((p) => p.slug === 'gusto' || p.slug === 'collective');
+const peerRoles = ROLE_BENCHMARKS.filter((r) => r.slug !== role.slug).slice(0, 6);
+const relatedComparisons = ['gusto-vs-collective-scorp', 'llc-vs-scorp-2026']
+  .map((slug) => COMPARISON_BY_SLUG[slug])
+  .filter((c): c is NonNullable<typeof c> => Boolean(c));
+
+// Strict SEO lengths: rendered <title> <= 60 chars (BaseLayout appends " | ScorpSplit" [+13] if len <= 52 and no "ScorpSplit")
+const candidateRoleTitle = `${role.shortTitle} S-Corp Reasonable Salary (2026)`;
+const pageTitle =
+  candidateRoleTitle.length <= 47 || (candidateRoleTitle.length > 52 && candidateRoleTitle.length <= 60)
+    ? candidateRoleTitle
+    : `${role.shortTitle} S-Corp Salary (2026) | ScorpSplit`;
+const rawDesc = `2026 ${role.shortTitle} S-Corp salary math: ${role.recommendedSalaryPct}% W-2 target, ${fmtUsd(role.blsMedianWage)} BLS median, and ${fmtUsd(txRes.netAnnualSavings)}/yr net savings at ${fmtUsd(role.defaultProfit)}.`;
+const pageDescription = rawDesc.length <= 156 ? rawDesc : rawDesc.slice(0, 155);
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: SITE.name, item: `${SITE.url}/` },
+      { '@type': 'ListItem', position: 2, name: 'Reasonable Salaries', item: `${SITE.url}/salary/` },
+      { '@type': 'ListItem', position: 3, name: role.shortTitle, item: `${SITE.url}/salary/${role.slug}/` },
+    ],
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: role.faqs.map((f) => ({
+      '@type': 'Question',
+      name: f.q,
+      acceptedAnswer: { '@type': 'Answer', text: f.a },
+    })),
+  },
+];
+
+const nextSteps = [
+  {
+    href: `/?p=${role.defaultProfit}&w=${defaultW2}&st=TX#calculator`,
+    label: 'Full Simulator',
+    title: `Open ${role.shortTitle} Split in Main Calculator`,
+    desc: 'Switch any of the 51 states, toggle QBI, and inspect Q1–Q4 estimated payments.',
+  },
+  {
+    href: '/states/',
+    label: '51-State Matrix',
+    title: 'Compare State S-Corp Surtaxes',
+    desc: 'Verify whether your home state adds a 1.5%–8.85% S-Corp entity tax.',
+  },
+  {
+    href: '/tax-guides/irs-reasonable-salary-rules-2026/',
+    label: 'Audit Defense',
+    title: 'IRS Reasonable Salary Rules (2026)',
+    desc: 'Step-by-step compensation memo structure grounded in BLS wage data.',
+  },
+];
+
+const initialBelowFloor = defaultW2 < role.minDefensibleSalary;
+const initialGaugeRisk =
+  txRes.auditRisk === 'HIGH' || initialBelowFloor
+    ? 'HIGH'
+    : txRes.auditRisk === 'MODERATE'
+      ? 'MODERATE'
+      : 'LOW';
+---
+
+<BaseLayout
+  title={pageTitle}
+  description={pageDescription}
+  canonical={`${SITE.url}/salary/${role.slug}/`}
+  pageType="salary-detail"
+  nextSteps={nextSteps}
+  jsonLd={jsonLd}
+>
+  <div class="min-h-screen" style="background: var(--bg-snow, #FAF9F6); color: var(--ink-1, #18181B);">
+    <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12 space-y-8">
+      <!-- Breadcrumb & Hero -->
+      <section data-track-sec="role_hero" class="space-y-5">
+        <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-xs font-medium" style="color: var(--ink-2, #57534E);">
+          <a href="/" class="hover:underline">Home</a>
+          <span aria-hidden="true">/</span>
+          <a href="/salary/" class="hover:underline">Reasonable Salaries</a>
+          <span aria-hidden="true">/</span>
+          <span style="color: var(--ink-1, #18181B);" class="font-semibold">{role.shortTitle}</span>
+        </nav>
+
+        <div class="rounded-2xl p-6 sm:p-8 border space-y-5" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold" style="background: var(--bg-well, #F2F0EB); color: var(--ink-2, #57534E);">
+              {role.category}
+            </span>
+            <span
+              class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold"
+              style={
+                role.isSstb
+                  ? 'background: rgba(217,119,6,0.12); color: var(--amber, #D97706);'
+                  : 'background: rgba(21,128,61,0.1); color: var(--sage, #15803D);'
+              }
+            >
+              {role.isSstb ? 'SSTB (QBI Phases Out)' : 'Non-SSTB (Full QBI Eligible)'}
+            </span>
+            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold" style="background: rgba(37,99,235,0.08); color: var(--cobalt, #2563EB);">
+              {DATA_AUDIT_DATE} · {role.blsOccupation}
+            </span>
+          </div>
+
+          <h1 class="text-2xl sm:text-4xl font-extrabold tracking-tight leading-tight" style="color: var(--ink-1, #18181B);">
+            {role.title}: 2026 Reasonable Salary &amp; S-Corp Savings
+          </h1>
+
+          <p class="max-w-3xl text-sm sm:text-base leading-relaxed" style="color: var(--ink-2, #57534E);">
+            {role.uniqueIntro}
+          </p>
+
+          <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
+            <div class="rounded-xl p-3.5" style="background: var(--bg-well, #F2F0EB);">
+              <div class="text-[11px] font-medium" style="color: var(--ink-2, #57534E);">Recommended W-2 Ratio</div>
+              <div class="mt-1 font-mono text-lg font-extrabold tabular-nums" style="color: var(--ink-1, #18181B);">
+                {role.recommendedSalaryPct}% ({fmtUsd(defaultW2)})
+              </div>
+            </div>
+            <div class="rounded-xl p-3.5" style="background: var(--bg-well, #F2F0EB);">
+              <div class="text-[11px] font-medium" style="color: var(--ink-2, #57534E);">Min Defensible Floor</div>
+              <div class="mt-1 font-mono text-lg font-extrabold tabular-nums" style="color: var(--ink-1, #18181B);">
+                {fmtUsd(role.minDefensibleSalary)}
+              </div>
+            </div>
+            <div class="rounded-xl p-3.5" style="background: var(--bg-well, #F2F0EB);">
+              <div class="text-[11px] font-medium" style="color: var(--ink-2, #57534E);">BLS National Median</div>
+              <div class="mt-1 font-mono text-lg font-extrabold tabular-nums" style="color: var(--ink-1, #18181B);">
+                {fmtUsd(role.blsMedianWage)}
+              </div>
+            </div>
+            <div class="rounded-xl p-3.5" style="background: var(--bg-well, #F2F0EB);">
+              <div class="text-[11px] font-medium" style="color: var(--ink-2, #57534E);">TX Net Saved ({fmtUsd(role.defaultProfit)})</div>
+              <div class="mt-1 font-mono text-lg font-extrabold tabular-nums" style="color: var(--sage, #15803D);">
+                +{fmtUsd(txRes.netAnnualSavings)}/yr
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Interactive Role Profit & W-2 Simulator + Live IRS Audit Risk Gauge -->
+      <section
+        id="role-sim"
+        data-track-sec="role_simulator"
+        data-min-floor={role.minDefensibleSalary}
+        data-bls-median={role.blsMedianWage}
+        data-rec-pct={role.recommendedSalaryPct}
+        data-default-profit={role.defaultProfit}
+        class="rounded-2xl p-6 sm:p-8 border space-y-6"
+        style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg sm:text-xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+              Interactive {role.shortTitle} W-2 Salary &amp; Audit Risk Simulator
+            </h2>
+            <p class="text-xs sm:text-sm" style="color: var(--ink-2, #57534E);">
+              Preloaded at {fmtUsd(role.defaultProfit)} profit &amp; {role.recommendedSalaryPct}% W-2 ratio. Drag sliders to inspect IRS defensibility vs net cash saved.
+            </p>
+          </div>
+          <span
+            id="role-verdict-pill"
+            class="inline-flex items-center rounded-full px-3 py-1 text-xs font-bold font-mono"
+            style="background: rgba(21,128,61,0.12); color: var(--sage, #15803D);"
+          >
+            {txRes.verdict === 'SWITCH' ? 'VERDICT: SWITCH TO S-CORP' : txRes.verdict === 'BORDERLINE' ? 'VERDICT: BORDERLINE' : 'VERDICT: STAY LLC'}
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Controls -->
+          <div class="lg:col-span-5 rounded-xl p-5 space-y-5" style="background: var(--bg-well, #F2F0EB);">
+            <div>
+              <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                <label for="role-profit-slider" style="color: var(--ink-1, #18181B);">Annual Net Profit</label>
+                <span id="role-profit-display" class="font-mono text-sm font-bold tabular-nums" style="color: var(--cobalt, #2563EB);">
+                  {fmtUsd(role.defaultProfit)}
+                </span>
+              </div>
+              <input
+                id="role-profit-slider"
+                name="role_net_profit"
+                type="range"
+                min={sliderMin}
+                max={sliderMax}
+                step="5000"
+                value={role.defaultProfit}
+                class="w-full accent-blue-600 cursor-pointer"
+              />
+              <div class="flex justify-between text-[11px] font-mono tabular-nums mt-1" style="color: var(--ink-2, #57534E);">
+                <span>{fmtUsd(sliderMin)}</span>
+                <span>Typical: {fmtUsd(role.typicalProfitLow)}–{fmtUsd(role.typicalProfitHigh)}</span>
+                <span>{fmtUsd(sliderMax)}</span>
+              </div>
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between text-xs font-semibold mb-1.5">
+                <label for="role-pct-slider" style="color: var(--ink-1, #18181B);">Officer W-2 Salary %</label>
+                <span id="role-pct-display" class="font-mono text-sm font-bold tabular-nums" style="color: var(--ink-1, #18181B);">
+                  {role.recommendedSalaryPct}% ({fmtUsd(defaultW2)})
+                </span>
+              </div>
+              <input
+                id="role-pct-slider"
+                name="role_salary_pct"
+                type="range"
+                min="20"
+                max="75"
+                step="1"
+                value={role.recommendedSalaryPct}
+                class="w-full accent-blue-600 cursor-pointer"
+              />
+              <div class="flex justify-between text-[11px] font-mono tabular-nums mt-1" style="color: var(--ink-2, #57534E);">
+                <span>20%</span>
+                <span>Rec: {role.recommendedSalaryPct}%</span>
+                <span>75%</span>
+              </div>
+            </div>
+
+            <div>
+              <label for="role-state-select" class="block text-xs font-semibold mb-1.5" style="color: var(--ink-1, #18181B);">
+                State / City Tax Regime
+              </label>
+              <select
+                id="role-state-select"
+                name="role_state_code"
+                class="w-full rounded-xl px-3 py-2 text-xs sm:text-sm font-medium border outline-none"
+                style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); color: var(--ink-1, #18181B);"
+              >
+                <option value="TX" selected>Texas ($0 State Surtax)</option>
+                <option value="FL">Florida ($0 State Surtax)</option>
+                <option value="WA">Washington ($0 Income Tax)</option>
+                <option value="CO">Colorado ($0 S-Corp Surtax)</option>
+                <option value="CA">California (1.5% FTB / $800 min)</option>
+                <option value="IL">Illinois (1.5% PPRT)</option>
+                <option value="NY">New York State (Outside NYC)</option>
+                <option value="NYC">New York City (8.85% NYC GCT)</option>
+                <option value="TN">Tennessee (6.5% Excise &gt; $50k)</option>
+                <option value="DC">District of Columbia (8.25% Franchise)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Live Outputs + IRS Audit Risk Gauge -->
+          <div class="lg:col-span-7 flex flex-col justify-between gap-4">
+            <!-- Audit Risk Gauge -->
+            <div class="rounded-xl p-4 border space-y-2.5" style="background: var(--bg-snow, #FAF9F6); border-color: var(--divider, #E7E5E0);">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-xs font-bold" style="color: var(--ink-1, #18181B);">
+                  IRS Audit Risk Gauge ({role.shortTitle})
+                </span>
+                <span
+                  id="role-risk-badge"
+                  class="font-mono text-xs font-extrabold px-2.5 py-0.5 rounded-full"
+                  style={
+                    initialGaugeRisk === 'LOW'
+                      ? 'background: rgba(21,128,61,0.12); color: var(--sage, #15803D);'
+                      : initialGaugeRisk === 'MODERATE'
+                        ? 'background: rgba(217,119,6,0.14); color: var(--amber, #D97706);'
+                        : 'background: rgba(220,38,38,0.12); color: var(--rose, #DC2626);'
+                  }
+                >
+                  {initialGaugeRisk} RISK
+                </span>
+              </div>
+
+              <div class="h-2.5 w-full rounded-full overflow-hidden flex" style="background: var(--bg-well, #F2F0EB);">
+                <div id="role-risk-bar" class="h-full rounded-full transition-all duration-200" style={`width: ${initialGaugeRisk === 'LOW' ? '85%' : initialGaugeRisk === 'MODERATE' ? '55%' : '24%'}; background: ${initialGaugeRisk === 'LOW' ? 'var(--sage, #15803D)' : initialGaugeRisk === 'MODERATE' ? 'var(--amber, #D97706)' : 'var(--rose, #DC2626)'};`} />
+              </div>
+
+              <div class="flex flex-wrap justify-between gap-2 text-[11px] font-mono tabular-nums" style="color: var(--ink-2, #57534E);">
+                <span>Min Defensible Floor: <strong style="color: var(--ink-1, #18181B);">{fmtUsd(role.minDefensibleSalary)}</strong></span>
+                <span>BLS Median: <strong style="color: var(--ink-1, #18181B);">{fmtUsd(role.blsMedianWage)}</strong></span>
+              </div>
+              <p id="role-risk-note" class="text-xs leading-relaxed" style="color: var(--ink-2, #57534E);">
+                Your W-2 salary ({fmtUsd(defaultW2)}) clears the {fmtUsd(role.minDefensibleSalary)} defensible floor for {role.shortTitle.toLowerCase()}s. Keep annual BLS wage comps on file.
+              </p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="rounded-xl p-4 border" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0);">
+                <div class="text-xs font-medium" style="color: var(--ink-2, #57534E);">Net Annual S-Corp Savings</div>
+                <div id="role-net-annual" class="mt-1 font-mono text-2xl sm:text-3xl font-extrabold tabular-nums" style="color: var(--sage, #15803D);">
+                  +{fmtUsd(txRes.netAnnualSavings)}/yr
+                </div>
+                <div id="role-five-year" class="mt-1 font-mono text-xs tabular-nums" style="color: var(--ink-2, #57534E);">
+                  5-Year Savings: {fmtUsd(txRes.fiveYearSavings)}
+                </div>
+              </div>
+
+              <div class="rounded-xl p-4 border space-y-1.5 text-xs" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0);">
+                <div class="flex justify-between">
+                  <span style="color: var(--ink-2, #57534E);">Gross FICA Saved</span>
+                  <span id="role-gross-fica" class="font-mono font-bold tabular-nums" style="color: var(--sage, #15803D);">+{fmtUsd(txRes.grossFicaSavings)}</span>
+                </div>
+                <div class="flex justify-between">
+                  <span style="color: var(--ink-2, #57534E);">State / City Surtax</span>
+                  <span id="role-surtax" class="font-mono font-semibold tabular-nums" style="color: var(--ink-1, #18181B);">-{fmtUsd(txRes.stateScorpSurtax)}</span>
+                </div>
+                <div class="flex justify-between">
+                  <span style="color: var(--ink-2, #57534E);">QBI Drag + Overhead</span>
+                  <span id="role-drag-overhead" class="font-mono font-semibold tabular-nums" style="color: var(--ink-1, #18181B);">-{fmtUsd(txRes.qbiTaxDrag + txRes.annualOverhead)}</span>
+                </div>
+                <div class="flex justify-between pt-1 border-t" style="border-color: var(--divider, #E7E5E0);">
+                  <span style="color: var(--ink-2, #57534E);">K-1 Distributions</span>
+                  <span id="role-distributions" class="font-mono font-bold tabular-nums" style="color: var(--ink-1, #18181B);">{fmtUsd(txRes.distributions)}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="rounded-xl p-4 border flex flex-wrap items-center justify-between gap-3" style="background: rgba(37,99,235,0.05); border-color: rgba(37,99,235,0.2);">
+              <div class="space-y-0.5">
+                <div class="text-xs font-bold" style="color: var(--ink-1, #18181B);">
+                  Open This Exact {role.shortTitle} Split in Full 3-Tab Calculator
+                </div>
+                <span id="role-open-meta" class="block text-[11px] font-mono tabular-nums" style="color: var(--ink-2, #57534E);">
+                  Pre-loads {fmtUsd(role.defaultProfit)} profit · {fmtUsd(defaultW2)} W-2 · TX + Q1–Q4 IRS schedule
+                </span>
+              </div>
+              <a
+                id="role-open-full"
+                href={`/?p=${role.defaultProfit}&w=${defaultW2}&st=TX#calculator`}
+                class="spring-press inline-flex items-center rounded-xl px-4 py-2.5 text-xs font-bold transition"
+                style="background: var(--cobalt, #2563EB); color: #FFFFFF;"
+              >
+                Open Full Calculator →
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TX vs CA vs NY vs NYC Pre-Computed Comparison -->
+      <section data-track-sec="role_state_compare" class="rounded-2xl border overflow-hidden" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+        <div class="p-5 sm:p-6 border-b" style="border-color: var(--divider, #E7E5E0);">
+          <h2 class="text-lg sm:text-xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+            2026 {role.shortTitle} Savings: TX vs CA vs NY vs NYC
+          </h2>
+          <p class="mt-1 text-xs sm:text-sm" style="color: var(--ink-2, #57534E);">
+            Exact 2026 model at <strong class="font-mono tabular-nums" style="color: var(--ink-1, #18181B);">{fmtUsd(role.defaultProfit)}</strong> net profit and <strong class="font-mono tabular-nums" style="color: var(--ink-1, #18181B);">{fmtUsd(defaultW2)}</strong> W-2 salary ({role.recommendedSalaryPct}%).
+          </p>
+        </div>
+
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <thead>
+              <tr class="border-b text-[11px] uppercase tracking-wider font-semibold" style="background: var(--bg-well, #F2F0EB); border-color: var(--divider, #E7E5E0); color: var(--ink-2, #57534E);">
+                <th class="py-3 pl-4 pr-3 sm:pl-6">Jurisdiction</th>
+                <th class="py-3 px-3 text-right">Gross FICA Saved</th>
+                <th class="py-3 px-3 text-right">State / City Surtax</th>
+                <th class="py-3 px-3 text-right">QBI + Overhead</th>
+                <th class="py-3 px-3 text-right">Net Annual Savings</th>
+                <th class="py-3 pl-3 pr-4 sm:pr-6 text-right">State Rules</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y font-mono tabular-nums" style="border-color: var(--divider, #E7E5E0);">
+              {stateComparisons.map((row) => {
+                const netColor =
+                  row.res.netAnnualSavings >= 2500
+                    ? 'var(--sage, #15803D)'
+                    : row.res.netAnnualSavings > 0
+                      ? 'var(--amber, #D97706)'
+                      : 'var(--rose, #DC2626)';
+                return (
+                  <tr style="border-color: var(--divider, #E7E5E0);">
+                    <td class="py-3.5 pl-4 pr-3 sm:pl-6 font-sans font-semibold whitespace-nowrap" style="color: var(--ink-1, #18181B);">
+                      {row.label}
+                    </td>
+                    <td class="py-3.5 px-3 text-right font-semibold" style="color: var(--sage, #15803D);">
+                      +{fmtUsd(row.res.grossFicaSavings)}
+                    </td>
+                    <td class="py-3.5 px-3 text-right" style={`color: ${row.extraTax > 0 ? 'var(--rose, #DC2626)' : 'var(--ink-2, #57534E)'};`}>
+                      -{fmtUsd(row.extraTax)}
+                    </td>
+                    <td class="py-3.5 px-3 text-right" style="color: var(--ink-2, #57534E);">
+                      -{fmtUsd(row.res.qbiTaxDrag + row.res.annualOverhead)}
+                    </td>
+                    <td class="py-3.5 px-3 text-right font-extrabold" style={`color: ${netColor};`}>
+                      {row.res.netAnnualSavings > 0 ? '+' : ''}{fmtUsd(row.res.netAnnualSavings)}/yr
+                    </td>
+                    <td class="py-3.5 pl-3 pr-4 sm:pr-6 text-right font-sans">
+                      <a href={`/states/${row.slug}/`} class="text-xs font-semibold hover:underline" style="color: var(--cobalt, #2563EB);">
+                        {row.code} Specs →
+                      </a>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- IRS Defensibility Breakdown + Who Should Skip -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div data-track-sec="role_defense" class="lg:col-span-7 rounded-2xl p-6 border space-y-4" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+          <h2 class="text-lg font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+            IRS Defensibility &amp; Section 199A QBI Breakdown
+          </h2>
+          <p class="text-sm leading-relaxed" style="color: var(--ink-1, #18181B);">
+            {role.irsDefensibilityNote}
+          </p>
+          <dl class="divide-y text-xs sm:text-sm pt-2" style="border-color: var(--divider, #E7E5E0);">
+            <div class="py-2.5 grid grid-cols-1 sm:grid-cols-3 gap-1">
+              <dt class="font-medium" style="color: var(--ink-2, #57534E);">BLS Reference Code</dt>
+              <dd class="sm:col-span-2 font-semibold" style="color: var(--ink-1, #18181B);">{role.blsOccupation}</dd>
+            </div>
+            <div class="py-2.5 grid grid-cols-1 sm:grid-cols-3 gap-1">
+              <dt class="font-medium" style="color: var(--ink-2, #57534E);">Typical Solo Profit Band</dt>
+              <dd class="sm:col-span-2 font-mono font-bold tabular-nums" style="color: var(--ink-1, #18181B);">
+                {fmtUsd(role.typicalProfitLow)} – {fmtUsd(role.typicalProfitHigh)}/yr
+              </dd>
+            </div>
+            <div class="py-2.5 grid grid-cols-1 sm:grid-cols-3 gap-1">
+              <dt class="font-medium" style="color: var(--ink-2, #57534E);">Section 199A SSTB Rule</dt>
+              <dd class="sm:col-span-2 font-semibold" style="color: var(--ink-1, #18181B);">
+                {role.isSstb
+                  ? `SSTB — 20% QBI phases out above ${fmtUsd(IRS_2026.qbiThresholdSingle)} Single / ${fmtUsd(IRS_2026.qbiThresholdMfj)} MFJ.`
+                  : `Non-SSTB — W-2 wages help unlock the 20% QBI deduction even above ${fmtUsd(IRS_2026.qbiThresholdSingle)} Single / ${fmtUsd(IRS_2026.qbiThresholdMfj)} MFJ.`}
+              </dd>
+            </div>
+          </dl>
+        </div>
+
+        <div data-track-sec="role_skip" class="lg:col-span-5 rounded-2xl p-6 border flex flex-col justify-between gap-5" style="background: var(--surface, #FFFFFF); border-color: rgba(220,38,38,0.28); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+          <div class="space-y-3">
+            <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold" style="background: rgba(220,38,38,0.1); color: var(--rose, #DC2626);">
+              When to Walk Away
+            </span>
+            <h2 class="text-lg font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+              Who Should Skip an S-Corp as a {role.shortTitle}
+            </h2>
+            <p class="text-sm leading-relaxed" style="color: var(--ink-1, #18181B);">
+              {role.whoShouldSkip}
+            </p>
+          </div>
+
+          <div class="rounded-xl p-4 text-xs space-y-1" style="background: var(--bg-well, #F2F0EB); color: var(--ink-2, #57534E);">
+            <div class="font-bold" style="color: var(--ink-1, #18181B);">2026 Social Security Cap: {fmtUsd(IRS_2026.ssWageBase)}</div>
+            <p>Above {fmtUsd(IRS_2026.ssWageBase)} in combined W-2 + SE income, 12.4% OASDI stops; only 2.9%–3.8% Medicare applies.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Partner Recommendation -->
+      <section data-track-sec="role_partners" class="space-y-3">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-lg font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+            Recommended Solo S-Corp Payroll &amp; Filing Tools
+          </h2>
+          <span class="text-[11px]" style="color: var(--ink-2, #57534E);">
+            Affiliate disclosure: partner links may earn ScorpSplit a commission at no cost to you.
+          </span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {partners.map((partner) => (
+            <div class="rounded-2xl p-5 border flex flex-col justify-between gap-4" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+              <div>
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full" style="background: rgba(37,99,235,0.08); color: var(--cobalt, #2563EB);">
+                    {partner.badge}
+                  </span>
+                  <span class="font-mono text-xs font-semibold tabular-nums" style="color: var(--ink-2, #57534E);">
+                    {partner.priceHint}
+                  </span>
+                </div>
+                <h3 class="mt-2.5 text-base font-bold" style="color: var(--ink-1, #18181B);">
+                  {partner.name} — {partner.bestFor}
+                </h3>
+                <p class="mt-1.5 text-xs leading-relaxed" style="color: var(--ink-2, #57534E);">
+                  {partner.desc}
+                </p>
+              </div>
+              <div>
+                <a
+                  href={`/api/go?p=${partner.slug}&pos=salary_page`}
+                  target="_blank"
+                  rel="sponsored nofollow noopener noreferrer"
+                  class="spring-press inline-flex items-center justify-center rounded-xl px-4 py-2 text-xs font-bold transition"
+                  style="background: var(--cobalt, #2563EB); color: #FFFFFF;"
+                >
+                  {partner.ctaLabel}
+                </a>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <!-- Role FAQs -->
+      <section data-track-sec="role_faq" class="rounded-2xl p-6 sm:p-8 border space-y-5" style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0); box-shadow: var(--shadow-sheet, 0 1px 2px rgba(24,24,27,0.04), 0 8px 24px -10px rgba(24,24,27,0.08));">
+        <h2 class="text-lg sm:text-xl font-bold tracking-tight" style="color: var(--ink-1, #18181B);">
+          {role.shortTitle} S-Corp Tax Questions
+        </h2>
+        <div class="divide-y" style="border-color: var(--divider, #E7E5E0);">
+          {role.faqs.map((f) => (
+            <div class="py-4 first:pt-0 last:pb-0">
+              <h3 class="text-sm sm:text-base font-bold" style="color: var(--ink-1, #18181B);">{f.q}</h3>
+              <p class="mt-1.5 text-xs sm:text-sm leading-relaxed" style="color: var(--ink-2, #57534E);">{f.a}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <!-- Peer Professions -->
+      <section data-track-sec="role_peers" class="space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-base font-bold" style="color: var(--ink-1, #18181B);">Compare Other Solo Professions</h2>
+          <a href="/salary/" class="text-xs font-semibold hover:underline" style="color: var(--cobalt, #2563EB);">
+            All 12 benchmarks →
+          </a>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {peerRoles.map((peer) => (
+            <a
+              href={`/salary/${peer.slug}/`}
+              class="rounded-xl p-4 border transition hover:-translate-y-0.5 flex items-center justify-between gap-3"
+              style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0);"
+            >
+              <div class="min-w-0">
+                <div class="text-xs font-bold truncate" style="color: var(--ink-1, #18181B);">{peer.shortTitle}</div>
+                <div class="font-mono text-[11px] tabular-nums" style="color: var(--ink-2, #57534E);">
+                  Rec {peer.recommendedSalaryPct}% · BLS {fmtUsd(peer.blsMedianWage)}
+                </div>
+              </div>
+              <span class="text-xs font-semibold shrink-0" style="color: var(--cobalt, #2563EB);">→</span>
+            </a>
+          ))}
+        </div>
+      </section>
+
+      <!-- Related S-Corp Comparisons -->
+      <section data-track-sec="role_comparisons" class="space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <h2 class="text-base font-bold" style="color: var(--ink-1, #18181B);">Related S-Corp Comparisons</h2>
+          <a href="/compare/" class="text-xs font-semibold hover:underline" style="color: var(--cobalt, #2563EB);">
+            All 6 comparisons →
+          </a>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {relatedComparisons.map((c) => (
+            <a
+              href={`/compare/${c.slug}/`}
+              class="rounded-xl p-4 border transition hover:-translate-y-0.5 flex flex-col justify-between gap-2"
+              style="background: var(--surface, #FFFFFF); border-color: var(--divider, #E7E5E0);"
+            >
+              <div>
+                <div class="text-[11px] font-semibold" style="color: var(--cobalt, #2563EB);">{c.category}</div>
+                <div class="mt-0.5 text-sm font-bold leading-snug" style="color: var(--ink-1, #18181B);">
+                  {c.leftName} vs {c.rightName}
+                </div>
+              </div>
+              <div class="text-xs font-semibold" style="color: var(--sage, #15803D);">
+                Winner: {c.overallWinnerName} →
+              </div>
+            </a>
+          ))}
+        </div>
+      </section>
+
+      <EmailSplitCapture
+        defaultDraftUrl={`https://scorpsplit.com/?p=${role.defaultProfit}&w=${Math.round(role.defaultProfit * role.recommendedSalaryPct / 100)}&st=TX#calculator`}
+        defaultDraftTitle={`2026 ${role.shortTitle} S-Corp Salary Split`}
+        trackContext={`salary_${role.slug}`}
+      />
+
+      <MicroFeedbackBar label={`${role.shortTitle} 2026 salary benchmark`} />
+    </div>
+  </div>
+
+  <script>
+    import { calculateScorpSplit, fmtUsd } from '../../data/scorp-tax';
+
+    const root = document.getElementById('role-sim');
+    if (root) {
+      const minFloor = Number(root.dataset.minFloor || 55000);
+      const blsMedian = Number(root.dataset.blsMedian || 80000);
+
+      const profitSlider = document.getElementById('role-profit-slider') as HTMLInputElement | null;
+      const pctSlider = document.getElementById('role-pct-slider') as HTMLInputElement | null;
+      const stateSelect = document.getElementById('role-state-select') as HTMLSelectElement | null;
+
+      const profitDisplay = document.getElementById('role-profit-display');
+      const pctDisplay = document.getElementById('role-pct-display');
+      const verdictPill = document.getElementById('role-verdict-pill');
+      const riskBadge = document.getElementById('role-risk-badge');
+      const riskBar = document.getElementById('role-risk-bar');
+      const riskNote = document.getElementById('role-risk-note');
+      const netAnnualEl = document.getElementById('role-net-annual');
+      const fiveYearEl = document.getElementById('role-five-year');
+      const grossFicaEl = document.getElementById('role-gross-fica');
+      const surtaxEl = document.getElementById('role-surtax');
+      const dragOverheadEl = document.getElementById('role-drag-overhead');
+      const distributionsEl = document.getElementById('role-distributions');
+      const openFullLink = document.getElementById('role-open-full') as HTMLAnchorElement | null;
+      const openMetaEl = document.getElementById('role-open-meta');
+
+      function update() {
+        const profit = Number(profitSlider?.value || root.dataset.defaultProfit || 150000);
+        const pct = Number(pctSlider?.value || root.dataset.recPct || 42);
+        const rawState = stateSelect?.value || 'TX';
+        const isNyc = rawState === 'NYC';
+        const stateCode = isNyc ? 'NY' : rawState;
+        const w2Salary = Math.round((profit * pct) / 100);
+
+        const res = calculateScorpSplit({
+          netProfit: profit,
+          w2Salary,
+          stateCode,
+          nycResident: isNyc,
+        });
+
+        if (profitDisplay) profitDisplay.textContent = fmtUsd(profit);
+        if (pctDisplay) pctDisplay.textContent = `${pct}% (${fmtUsd(w2Salary)})`;
+
+        if (netAnnualEl) {
+          netAnnualEl.textContent = `${res.netAnnualSavings > 0 ? '+' : ''}${fmtUsd(res.netAnnualSavings)}/yr`;
+          netAnnualEl.style.color =
+            res.netAnnualSavings >= 2500
+              ? 'var(--sage, #15803D)'
+              : res.netAnnualSavings > 0
+                ? 'var(--amber, #D97706)'
+                : 'var(--rose, #DC2626)';
+        }
+        if (fiveYearEl) fiveYearEl.textContent = `5-Year Savings: ${fmtUsd(res.fiveYearSavings)}`;
+        if (grossFicaEl) grossFicaEl.textContent = `+${fmtUsd(res.grossFicaSavings)}`;
+        if (surtaxEl) surtaxEl.textContent = `-${fmtUsd(res.stateScorpSurtax + res.nycScorpSurtax)}`;
+        if (dragOverheadEl) dragOverheadEl.textContent = `-${fmtUsd(res.qbiTaxDrag + res.annualOverhead)}`;
+        if (distributionsEl) distributionsEl.textContent = fmtUsd(res.distributions);
+
+        if (verdictPill) {
+          verdictPill.textContent =
+            res.verdict === 'SWITCH'
+              ? 'VERDICT: SWITCH TO S-CORP'
+              : res.verdict === 'BORDERLINE'
+                ? 'VERDICT: BORDERLINE'
+                : 'VERDICT: STAY LLC';
+          verdictPill.style.background =
+            res.verdict === 'SWITCH'
+              ? 'rgba(21,128,61,0.12)'
+              : res.verdict === 'BORDERLINE'
+                ? 'rgba(217,119,6,0.14)'
+                : 'rgba(220,38,38,0.12)';
+          verdictPill.style.color =
+            res.verdict === 'SWITCH'
+              ? 'var(--sage, #15803D)'
+              : res.verdict === 'BORDERLINE'
+                ? 'var(--amber, #D97706)'
+                : 'var(--rose, #DC2626)';
+        }
+
+        // Combined IRS + profession floor audit risk evaluation
+        let risk: 'LOW' | 'MODERATE' | 'HIGH' = res.auditRisk;
+        if (w2Salary < minFloor * 0.85) {
+          risk = 'HIGH';
+        } else if (w2Salary < minFloor && risk === 'LOW') {
+          risk = 'MODERATE';
+        }
+
+        if (riskBadge) {
+          riskBadge.textContent = `${risk} RISK`;
+          riskBadge.style.background =
+            risk === 'LOW'
+              ? 'rgba(21,128,61,0.12)'
+              : risk === 'MODERATE'
+                ? 'rgba(217,119,6,0.14)'
+                : 'rgba(220,38,38,0.12)';
+          riskBadge.style.color =
+            risk === 'LOW'
+              ? 'var(--sage, #15803D)'
+              : risk === 'MODERATE'
+                ? 'var(--amber, #D97706)'
+                : 'var(--rose, #DC2626)';
+        }
+
+        if (riskBar) {
+          const pctFill = risk === 'LOW' ? '86%' : risk === 'MODERATE' ? '52%' : '22%';
+          riskBar.style.width = pctFill;
+          riskBar.style.background =
+            risk === 'LOW'
+              ? 'var(--sage, #15803D)'
+              : risk === 'MODERATE'
+                ? 'var(--amber, #D97706)'
+                : 'var(--rose, #DC2626)';
+        }
+
+        if (riskNote) {
+          if (risk === 'HIGH') {
+            riskNote.textContent = `Red flag: ${fmtUsd(w2Salary)} (${pct}%) falls well below the ${fmtUsd(minFloor)} profession floor and BLS median (${fmtUsd(blsMedian)}). Raise W-2 pay before filing Form 1120-S.`;
+          } else if (risk === 'MODERATE') {
+            riskNote.textContent = `Borderline: ${fmtUsd(w2Salary)} (${pct}%) is close to or slightly under the ${fmtUsd(minFloor)} floor. Document part-time admin/sales hours or contractor leverage thoroughly.`;
+          } else {
+            riskNote.textContent = `Defensible zone: ${fmtUsd(w2Salary)} (${pct}%) clears the ${fmtUsd(minFloor)} floor relative to the ${fmtUsd(blsMedian)} BLS median. Save a dated annual compensation memo.`;
+          }
+        }
+
+        if (openFullLink) {
+          openFullLink.href = `/?p=${profit}&w=${w2Salary}&st=${stateCode}${isNyc ? '&nyc=1' : ''}#calculator`;
+        }
+        if (openMetaEl) {
+          openMetaEl.textContent = `Pre-loads ${fmtUsd(profit)} profit · ${fmtUsd(w2Salary)} W-2 · ${isNyc ? 'NYC' : stateCode} + Q1–Q4 IRS schedule`;
+        }
+      }
+
+      profitSlider?.addEventListener('input', update);
+      pctSlider?.addEventListener('input', update);
+      stateSelect?.addEventListener('change', update);
+    }
+  </script>
+</BaseLayout>
